@@ -157,8 +157,7 @@ export function CopyAsMarkdownPlugin({ copyMarkdownByDefault = false }: CopyAsMa
         } else {
           const textarea = document.createElement("textarea");
           textarea.value = md;
-          textarea.style.position = "fixed";
-          textarea.style.opacity = "0";
+          textarea.style.cssText = "position:fixed;opacity:0";
           document.body.appendChild(textarea);
           textarea.select();
           try {

@@ -9,6 +9,8 @@ import { PageError } from "../components/LoadStates";
 import { dailyFolder, dailyLabel, isDailyNote, parseDailyTitle } from "../lib/daily-notes";
 import type { NoteMeta } from "../types";
 
+const monthYearFormatter = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+
 export const Route = createFileRoute("/_app/daily")({
   component: DailyRoute,
 });
@@ -120,20 +122,17 @@ function DailyRoute() {
 }
 
 function groupDailyNotes(notes: NoteMeta[], folder: string) {
-  const dailyNotes = notes
-    .map((note) => ({ note, date: parseDailyTitle(note.title) }))
-    .filter(
-      (entry): entry is { note: NoteMeta; date: Date } =>
-        entry.date !== null && isDailyNote(entry.note, folder),
-    )
-    .sort((a, b) => b.date.getTime() - a.date.getTime());
+  const dailyNotes: Array<{ note: NoteMeta; date: Date }> = [];
+  for (const note of notes) {
+    const date = parseDailyTitle(note.title);
+    if (date !== null && isDailyNote(note, folder)) dailyNotes.push({ note, date });
+  }
+  dailyNotes.sort((a, b) => b.date.getTime() - a.date.getTime());
 
   const groups = new Map<string, { key: string; label: string; notes: typeof dailyNotes }>();
   for (const entry of dailyNotes) {
     const key = `${entry.date.getFullYear()}-${entry.date.getMonth()}`;
-    const label = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(
-      entry.date,
-    );
+    const label = monthYearFormatter.format(entry.date);
     if (!groups.has(key)) groups.set(key, { key, label, notes: [] });
     groups.get(key)!.notes.push(entry);
   }

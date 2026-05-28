@@ -84,7 +84,7 @@ export function TrashView() {
             onRetry={() => void refetch()}
           />
         ) : isLoading ? (
-          <div className="pt-16 text-center text-sm text-text-muted">Loading...</div>
+          <div className="pt-16 text-center text-sm text-text-muted">Loading…</div>
         ) : notes.length === 0 ? (
           <div className="flex flex-col items-center gap-3 pt-16 text-text-muted">
             <Trash2 size={32} strokeWidth={1} />

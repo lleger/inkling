@@ -52,7 +52,7 @@ function InlineChip({ url }: { url: string }) {
             alt=""
             loading="lazy"
             referrerPolicy="no-referrer"
-            className="h-3.5 w-3.5 flex-shrink-0"
+            className="size-3.5 flex-shrink-0"
             onError={(e) => {
               (e.currentTarget as HTMLImageElement).style.display = "none";
             }}
@@ -120,7 +120,7 @@ function InlinePreviewPopup({
               alt=""
               loading="lazy"
               referrerPolicy="no-referrer"
-              className="h-3 w-3 flex-shrink-0"
+              className="size-3 flex-shrink-0"
               onError={(e) => {
                 (e.currentTarget as HTMLImageElement).style.display = "none";
               }}
@@ -209,7 +209,7 @@ function CardChip({ url }: { url: string }) {
               alt=""
               loading="lazy"
               referrerPolicy="no-referrer"
-              className="h-3 w-3 flex-shrink-0"
+              className="size-3 flex-shrink-0"
               onError={(e) => {
                 (e.currentTarget as HTMLImageElement).style.display = "none";
               }}

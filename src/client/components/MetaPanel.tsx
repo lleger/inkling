@@ -104,7 +104,7 @@ export function MetaPanel({ note, wordCount, taskStats }: MetaPanelProps) {
                       ))}
                     </div>
                   ) : (
-                    <span className="text-text-muted">—</span>
+                    <span className="text-text-muted">None</span>
                   )}
                 </Row>
               </Section>

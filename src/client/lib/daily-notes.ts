@@ -2,6 +2,18 @@ import type { NoteMeta, Settings } from "../types";
 
 export const DEFAULT_DAILY_NOTE_TEMPLATE = "# {{date}}\n\n## Notes\n\n## Tasks\n";
 
+const currentYearDailyFormatter = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+});
+const otherYearDailyFormatter = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+const weekdayFormatter = new Intl.DateTimeFormat(undefined, { weekday: "long" });
+
 export function dailyTitle(date: Date = new Date()): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
@@ -54,18 +66,16 @@ export function dailyLabel(date: Date, base: Date = new Date()): string {
   if (diff === -1) return "Yesterday";
   if (diff === 1) return "Tomorrow";
 
-  const opts: Intl.DateTimeFormatOptions =
-    date.getFullYear() === base.getFullYear()
-      ? { weekday: "short", month: "short", day: "numeric" }
-      : { month: "short", day: "numeric", year: "numeric" };
-  return new Intl.DateTimeFormat(undefined, opts).format(date);
+  const formatter =
+    date.getFullYear() === base.getFullYear() ? currentYearDailyFormatter : otherYearDailyFormatter;
+  return formatter.format(date);
 }
 
 export function renderDailyNoteTemplate(template: string | undefined, date: Date): string {
   const source = template?.trimEnd() || DEFAULT_DAILY_NOTE_TEMPLATE.trimEnd();
   const title = dailyTitle(date);
   const label = dailyLabel(date);
-  const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(date);
+  const weekday = weekdayFormatter.format(date);
 
   return `${source
     .replaceAll("{{date}}", title)

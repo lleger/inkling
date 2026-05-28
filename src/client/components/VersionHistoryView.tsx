@@ -80,7 +80,7 @@ export function VersionHistoryView({
           <History size={18} />
           <h2 className="text-lg font-semibold">Version History</h2>
         </div>
-        <span className="min-w-0 truncate text-sm text-text-muted sm:max-w-xs">— {noteTitle}</span>
+        <span className="min-w-0 truncate text-sm text-text-muted sm:max-w-xs">{noteTitle}</span>
       </div>
 
       <p className="mb-6 text-xs text-text-muted">
@@ -94,7 +94,7 @@ export function VersionHistoryView({
           onRetry={() => void refetchVersions()}
         />
       ) : isLoading ? (
-        <div className="pt-16 text-center text-sm text-text-muted">Loading...</div>
+        <div className="pt-16 text-center text-sm text-text-muted">Loading…</div>
       ) : versions.length === 0 ? (
         <div className="flex flex-col items-center gap-3 pt-16 text-text-muted">
           <History size={32} strokeWidth={1} />

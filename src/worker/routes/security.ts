@@ -20,10 +20,10 @@ export const securityRoutes = new Hono<{ Bindings: Env; Variables: AuthVars }>()
 function isAllowedEmail(env: Env, email: string) {
   if (env.SIGNUP_MODE !== "allowlist") return true;
   const allowlist = new Set(
-    (env.ALLOWED_EMAILS ?? "")
-      .split(",")
-      .map((value) => value.trim().toLowerCase())
-      .filter(Boolean),
+    (env.ALLOWED_EMAILS ?? "").split(",").flatMap((value) => {
+      const allowedEmail = value.trim().toLowerCase();
+      return allowedEmail ? [allowedEmail] : [];
+    }),
   );
   return allowlist.has(email.trim().toLowerCase());
 }

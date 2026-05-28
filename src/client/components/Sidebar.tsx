@@ -282,11 +282,11 @@ export function Sidebar({
 
   const renderLoadingRows = () => (
     <div className="px-1 py-2" aria-label="Loading notes" role="status">
-      <span className="sr-only">Loading notes...</span>
+      <span className="sr-only">Loading notes…</span>
       {["w-4/5", "w-2/3", "w-5/6", "w-3/5"].map((rowWidth, index) => (
         <div
           key={rowWidth}
-          className="flex min-h-10 items-center gap-2 rounded-md px-2 py-2 md:min-h-0"
+          className="flex min-h-10 items-center gap-2 rounded-md p-2 md:min-h-0"
           aria-hidden="true"
         >
           <div className="size-1.5 rounded-full bg-surface-tertiary animate-pulse" />
@@ -444,7 +444,7 @@ export function Sidebar({
           type="button"
           aria-current={isActive ? "page" : undefined}
           aria-label={`Open ${note.title || "Untitled"}`}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2 text-left"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-2 text-left"
           style={{ paddingLeft: `${8 + depth * 16}px` }}
           onClick={() => onSelectNote(note.id)}
         >
@@ -576,6 +576,7 @@ export function Sidebar({
 
   // Separate pinned notes (shown at top regardless of folder)
   const pinnedNotes = notes.filter((n) => n.pinned === 1);
+  const unpinnedUnfiledNotes = unfiled.filter((n) => n.pinned !== 1);
   const hasPinned = pinnedNotes.length > 0;
 
   return (
@@ -655,7 +656,7 @@ export function Sidebar({
         {loading ? renderLoadingRows() : tree.map((folder) => renderFolder(folder))}
 
         {/* Unfiled notes */}
-        {!loading && unfiled.filter((n) => !n.pinned).map((note) => renderNoteItem(note))}
+        {!loading && unpinnedUnfiledNotes.map((note) => renderNoteItem(note))}
 
         {!loading && notes.length === 0 && (
           <div className="px-2 py-8 text-center text-xs text-text-muted">No notes yet</div>

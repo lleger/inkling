@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Folder, Smile, X } from "lucide-react";
 import { COMMON_FOLDER_EMOJIS, LUCIDE_FOLDER_ICONS } from "../lib/folder-icons";
 import type { FolderIconType, FolderMetadata } from "../types";
@@ -30,10 +30,7 @@ export function FolderIconPickerModal({
     requestAnimationFrame(() => inputRef.current?.focus());
   }, [current, open]);
 
-  const selectedKey = useMemo(
-    () => (current ? `${current.icon_type}:${current.icon_value}` : "default"),
-    [current],
-  );
+  const selectedKey = current ? `${current.icon_type}:${current.icon_value}` : "default";
 
   if (!folderPath) return null;
 

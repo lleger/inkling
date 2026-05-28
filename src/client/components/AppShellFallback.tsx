@@ -44,7 +44,7 @@ export function AppShellFallback() {
       </aside>
       <main className="app-shell-fallback__main">
         <section className="app-shell-fallback__page">
-          <div className="app-shell-fallback__search">Search notes...</div>
+          <div className="app-shell-fallback__search">Search notes…</div>
           <div className="app-shell-fallback__stats">
             <span>Loading notes</span>
             <span className="app-shell-fallback__stat-pill" />

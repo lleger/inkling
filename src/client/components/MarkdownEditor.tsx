@@ -298,7 +298,7 @@ export function MarkdownEditor({
           contentEditable={<ContentEditable className="editor-input outline-none caret-accent" />}
           placeholder={
             <div className="editor-placeholder pointer-events-none absolute top-0 left-0 select-none text-text-muted">
-              Start writing...
+              Start writing…
             </div>
           }
           ErrorBoundary={LexicalErrorBoundary}

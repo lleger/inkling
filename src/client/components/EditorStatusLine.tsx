@@ -51,6 +51,8 @@ interface EditorStatusLineProps {
   mainInsetLeft: number;
 }
 
+const monthYearFormatter = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+
 export function EditorStatusLine({
   focusMode,
   editorMode,
@@ -84,7 +86,7 @@ export function EditorStatusLine({
       aria-label="Editor statusline"
     >
       <div className="pointer-events-none relative h-full w-full">
-        <div className="pointer-events-auto absolute inset-x-0 bottom-0 flex h-12 items-center gap-1 overflow-x-auto border-t border-border bg-surface-secondary px-1 py-1 text-[11px] text-text-muted select-none sm:gap-1.5">
+        <div className="pointer-events-auto absolute inset-x-0 bottom-0 flex h-12 items-center gap-1 overflow-x-auto border-t border-border bg-surface-secondary p-1 text-[11px] text-text-muted select-none sm:gap-1.5">
           <div className="flex min-w-0 flex-none items-center gap-1.5 sm:flex-1 sm:gap-2">
             <span
               className={`inline-flex w-[4.5rem] shrink-0 items-center justify-end gap-1.5 ${saveMeta.textClassName}`}
@@ -429,9 +431,7 @@ function DailyDatePicker({ date, onSelect }: { date: Date; onSelect: (date: Date
                 <ChevronLeft size={15} />
               </button>
               <div className="text-sm font-semibold text-text">
-                {new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(
-                  month,
-                )}
+                {monthYearFormatter.format(month)}
               </div>
               <button
                 onClick={() => setMonth((current) => addMonths(current, 1))}

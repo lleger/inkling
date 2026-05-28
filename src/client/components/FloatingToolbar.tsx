@@ -149,7 +149,7 @@ export function FloatingToolbar() {
   useEffect(() => {
     const hide = () => setShow(false);
     const scrollParent = document.querySelector("[class*='overflow-y']");
-    scrollParent?.addEventListener("scroll", hide);
+    scrollParent?.addEventListener("scroll", hide, { passive: true });
     return () => scrollParent?.removeEventListener("scroll", hide);
   }, []);
 
