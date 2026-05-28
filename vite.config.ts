@@ -15,7 +15,7 @@ export default defineConfig({
     }),
     tailwindcss(),
     react(),
-    cloudflare(),
+    cloudflare({ remoteBindings: false }),
     VitePWA({
       // `prompt` lets us show a toast and ask the user to refresh instead of
       // auto-reloading mid-edit. The editor has unsaved-changes state we'd

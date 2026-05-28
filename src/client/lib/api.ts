@@ -12,6 +12,7 @@ import type {
   FolderIconType,
   AttachmentMeta,
 } from "../types";
+import type { MarkdownOp } from "../../shared/markdown-ops";
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(path, {
@@ -60,6 +61,46 @@ export async function updateNote(
     body: JSON.stringify(updates),
   });
   return data.note;
+}
+
+export interface StoredMarkdownOp {
+  id: string;
+  note_id: string;
+  revision: number;
+  client_id: string;
+  client_seq: number;
+  op: MarkdownOp;
+  created_at: string;
+}
+
+export class NoteOpsConflictError extends Error {
+  note: Note;
+  ops: StoredMarkdownOp[];
+
+  constructor(note: Note, ops: StoredMarkdownOp[]) {
+    super("Note operation conflict");
+    this.note = note;
+    this.ops = ops;
+  }
+}
+
+export async function applyNoteOps(
+  id: string,
+  body: { clientId: string; clientSeq: number; baseRevision: number; ops: MarkdownOp[] },
+): Promise<{ note: Note; applied: number }> {
+  const res = await fetch(`/api/notes/${id}/ops`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json()) as
+    | { note: Note; applied: number }
+    | { error: string; note?: Note; ops?: StoredMarkdownOp[] };
+  if (res.status === 409 && "note" in data && data.note) {
+    throw new NoteOpsConflictError(data.note, "ops" in data && data.ops ? data.ops : []);
+  }
+  if (!res.ok) throw new Error(`API error: ${res.status}`);
+  return data as { note: Note; applied: number };
 }
 
 export async function deleteNote(id: string): Promise<void> {

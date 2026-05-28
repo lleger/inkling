@@ -1,6 +1,5 @@
 packages:
   - .
-  - .opencode
 
 minimumReleaseAge: 1440
 minimumReleaseAgeStrict: true

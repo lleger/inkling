@@ -11,6 +11,7 @@ export interface Note {
   task_done: number;
   task_total: number;
   tags: string;
+  revision: number;
   pinned: number;
   folder: string | null;
   deleted_at: string | null;

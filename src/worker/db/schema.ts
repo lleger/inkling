@@ -1,5 +1,12 @@
 import { sql } from "drizzle-orm";
-import { sqliteTable, text, integer, index, primaryKey } from "drizzle-orm/sqlite-core";
+import {
+  sqliteTable,
+  text,
+  integer,
+  index,
+  uniqueIndex,
+  primaryKey,
+} from "drizzle-orm/sqlite-core";
 
 // All timestamp columns use Drizzle's standard timestamp_ms mode: stored as
 // INTEGER (Unix milliseconds) and surfaced to JS as Date objects. This matches
@@ -25,6 +32,7 @@ export const notes = sqliteTable(
     taskDone: integer("task_done").notNull().default(0),
     taskTotal: integer("task_total").notNull().default(0),
     tags: text("tags").notNull().default("[]"),
+    revision: integer("revision").notNull().default(0),
     pinned: integer("pinned").notNull().default(0),
     folder: text("folder"),
     deletedAt: ts("deleted_at"),
@@ -34,6 +42,27 @@ export const notes = sqliteTable(
   (t) => [
     index("idx_notes_user_id").on(t.userId),
     index("idx_notes_user_updated").on(t.userId, t.updatedAt),
+  ],
+);
+
+export const noteOps = sqliteTable(
+  "note_ops",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`(lower(hex(randomblob(16))))`),
+    noteId: text("note_id").notNull(),
+    userId: text("user_id").notNull(),
+    revision: integer("revision").notNull(),
+    clientId: text("client_id").notNull(),
+    clientSeq: integer("client_seq").notNull(),
+    opJson: text("op_json").notNull(),
+    createdAt: ts("created_at").notNull().default(nowMs),
+  },
+  (t) => [
+    index("idx_note_ops_note_revision").on(t.noteId, t.revision),
+    index("idx_note_ops_user_note").on(t.userId, t.noteId),
+    uniqueIndex("idx_note_ops_client_seq").on(t.userId, t.noteId, t.clientId, t.clientSeq),
   ],
 );
 

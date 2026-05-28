@@ -16,12 +16,25 @@ const SCHEMA_SQL = `
     task_done INTEGER NOT NULL DEFAULT 0,
     task_total INTEGER NOT NULL DEFAULT 0,
     tags TEXT NOT NULL DEFAULT '[]',
+    revision INTEGER NOT NULL DEFAULT 0,
     pinned INTEGER NOT NULL DEFAULT 0,
     folder TEXT DEFAULT NULL,
     deleted_at INTEGER DEFAULT NULL,
     created_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000),
     updated_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
   );
+  CREATE TABLE IF NOT EXISTS note_ops (
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    note_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    client_id TEXT NOT NULL,
+    client_seq INTEGER NOT NULL,
+    op_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_note_ops_client_seq
+    ON note_ops(user_id, note_id, client_id, client_seq);
   CREATE TABLE IF NOT EXISTS note_versions (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     note_id TEXT NOT NULL,
@@ -152,6 +165,7 @@ describe("API", () => {
     // Reset data between tests; schema is created once in beforeAll
     await db.batch([
       db.prepare("DELETE FROM notes"),
+      db.prepare("DELETE FROM note_ops"),
       db.prepare("DELETE FROM note_versions"),
       db.prepare("DELETE FROM user_settings"),
       db.prepare("DELETE FROM folder_metadata"),
@@ -256,6 +270,104 @@ describe("API", () => {
       expect(body.note.title).toBe("New Title");
       expect(body.note.task_total).toBe(2);
       expect(body.note.task_done).toBe(1);
+    });
+
+    it("applies markdown operations and increments revisions", async () => {
+      const createRes = await req("/api/notes", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ content: "# Old\n\nbody" }),
+      });
+      const { note } = (await createRes.json()) as { note: { id: string; revision: number } };
+
+      const res = await req(`/api/notes/${note.id}/ops`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          clientId: "client-a",
+          clientSeq: 1,
+          baseRevision: note.revision,
+          ops: [{ start: 2, deleteCount: 3, insert: "New" }],
+        }),
+      });
+
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { note: Record<string, unknown>; applied: number };
+      expect(body.applied).toBe(1);
+      expect(body.note.content).toBe("# New\n\nbody");
+      expect(body.note.title).toBe("New");
+      expect(body.note.revision).toBe(1);
+    });
+
+    it("returns current note and ops for stale markdown operations", async () => {
+      const createRes = await req("/api/notes", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ content: "abc" }),
+      });
+      const { note } = (await createRes.json()) as { note: { id: string } };
+
+      await req(`/api/notes/${note.id}/ops`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          clientId: "client-a",
+          clientSeq: 1,
+          baseRevision: 0,
+          ops: [{ start: 3, deleteCount: 0, insert: "d" }],
+        }),
+      });
+
+      const staleRes = await req(`/api/notes/${note.id}/ops`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          clientId: "client-b",
+          clientSeq: 1,
+          baseRevision: 0,
+          ops: [{ start: 0, deleteCount: 1, insert: "A" }],
+        }),
+      });
+
+      expect(staleRes.status).toBe(409);
+      const body = (await staleRes.json()) as {
+        note: { content: string; revision: number };
+        ops: unknown[];
+      };
+      expect(body.note.content).toBe("abcd");
+      expect(body.note.revision).toBe(1);
+      expect(body.ops).toHaveLength(1);
+    });
+
+    it("treats retried markdown operations as idempotent", async () => {
+      const createRes = await req("/api/notes", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ content: "abc" }),
+      });
+      const { note } = (await createRes.json()) as { note: { id: string } };
+      const payload = {
+        clientId: "client-a",
+        clientSeq: 1,
+        baseRevision: 0,
+        ops: [{ start: 3, deleteCount: 0, insert: "d" }],
+      };
+
+      await req(`/api/notes/${note.id}/ops`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(payload),
+      });
+      const retryRes = await req(`/api/notes/${note.id}/ops`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(payload),
+      });
+
+      expect(retryRes.status).toBe(200);
+      const retryBody = (await retryRes.json()) as { note: { content: string; revision: number } };
+      expect(retryBody.note.content).toBe("abcd");
+      expect(retryBody.note.revision).toBe(1);
     });
 
     it("deletes a note", async () => {

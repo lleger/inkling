@@ -1,6 +1,7 @@
 import { and, eq, isNull, isNotNull, like, lt, or, sql, asc, desc, inArray } from "drizzle-orm";
 import { makeDb } from "./client";
-import { notes, noteVersions, noteRefs, folderMetadata, attachments } from "./schema";
+import { notes, noteOps, noteVersions, noteRefs, folderMetadata, attachments } from "./schema";
+import { applyMarkdownOp, type MarkdownOp } from "../../shared/markdown-ops";
 import type {
   Note,
   NoteMeta,
@@ -138,6 +139,7 @@ function mapNote(row: typeof notes.$inferSelect): Note {
     task_done: row.taskDone,
     task_total: row.taskTotal,
     tags: row.tags,
+    revision: row.revision,
     pinned: row.pinned,
     folder: row.folder,
     deleted_at: iso(row.deletedAt),
@@ -243,6 +245,7 @@ export async function createNote(
     taskDone: stats.taskDone,
     taskTotal: stats.taskTotal,
     tags: JSON.stringify(stats.tags),
+    revision: 0,
   });
 
   if (c) await replaceNoteRefs(d1, userId, id, c);
@@ -274,6 +277,7 @@ export async function updateNote(
       taskDone: stats.taskDone,
       taskTotal: stats.taskTotal,
       tags: JSON.stringify(stats.tags),
+      revision: existing.revision + 1,
       updatedAt: new Date(),
     })
     .where(and(eq(notes.id, noteId), eq(notes.userId, userId)));
@@ -285,6 +289,144 @@ export async function updateNote(
   await replaceNoteRefs(d1, userId, noteId, content);
 
   return getNote(d1, userId, noteId);
+}
+
+export interface StoredMarkdownOp {
+  id: string;
+  note_id: string;
+  revision: number;
+  client_id: string;
+  client_seq: number;
+  op: MarkdownOp;
+  created_at: string;
+}
+
+export type ApplyNoteOpsResult =
+  | { ok: true; note: NoteRow; applied: number }
+  | { ok: false; reason: "not_found" }
+  | { ok: false; reason: "conflict"; note: NoteRow; ops: StoredMarkdownOp[] };
+
+export async function applyNoteOps(
+  d1: D1Database,
+  userId: string,
+  noteId: string,
+  input: { clientId: string; clientSeq: number; baseRevision: number; ops: MarkdownOp[] },
+): Promise<ApplyNoteOpsResult> {
+  const existing = await getNote(d1, userId, noteId);
+  if (!existing) return { ok: false, reason: "not_found" };
+
+  const db = makeDb(d1);
+  const [duplicate] = await db
+    .select()
+    .from(noteOps)
+    .where(
+      and(
+        eq(noteOps.userId, userId),
+        eq(noteOps.noteId, noteId),
+        eq(noteOps.clientId, input.clientId),
+        eq(noteOps.clientSeq, input.clientSeq),
+      ),
+    )
+    .limit(1);
+  if (duplicate) return { ok: true, note: existing, applied: 0 };
+
+  if (existing.revision !== input.baseRevision) {
+    return {
+      ok: false,
+      reason: "conflict",
+      note: existing,
+      ops: await listMarkdownOpsAfter(d1, userId, noteId, input.baseRevision),
+    };
+  }
+
+  let content = existing.content;
+  const rows: (typeof noteOps.$inferInsert)[] = [];
+  for (let i = 0; i < input.ops.length; i++) {
+    const op = input.ops[i];
+    content = applyMarkdownOp(content, op);
+    rows.push({
+      id: crypto.randomUUID().replace(/-/g, ""),
+      noteId,
+      userId,
+      revision: existing.revision + i + 1,
+      clientId: input.clientId,
+      clientSeq: input.clientSeq + i,
+      opJson: JSON.stringify(op),
+    });
+  }
+
+  const stats = computeStats(content);
+  const nextRevision = existing.revision + input.ops.length;
+  const updateResult = await d1
+    .prepare(
+      `UPDATE notes
+       SET title = ?, content = ?, preview = ?, word_count = ?, task_done = ?, task_total = ?, tags = ?, revision = ?, updated_at = ?
+       WHERE id = ? AND user_id = ? AND revision = ?`,
+    )
+    .bind(
+      stats.title,
+      content,
+      stats.preview,
+      stats.wordCount,
+      stats.taskDone,
+      stats.taskTotal,
+      JSON.stringify(stats.tags),
+      nextRevision,
+      Date.now(),
+      noteId,
+      userId,
+      input.baseRevision,
+    )
+    .run();
+
+  if (updateResult.meta.changes === 0) {
+    const latest = await getNote(d1, userId, noteId);
+    if (!latest) return { ok: false, reason: "not_found" };
+    return {
+      ok: false,
+      reason: "conflict",
+      note: latest,
+      ops: await listMarkdownOpsAfter(d1, userId, noteId, input.baseRevision),
+    };
+  }
+
+  if (rows.length > 0) await db.insert(noteOps).values(rows);
+
+  if (existing.content.trim().length > 0) {
+    await createVersionSnapshot(d1, userId, noteId, existing);
+  }
+  await replaceNoteRefs(d1, userId, noteId, content);
+
+  return { ok: true, note: (await getNote(d1, userId, noteId))!, applied: input.ops.length };
+}
+
+export async function listMarkdownOpsAfter(
+  d1: D1Database,
+  userId: string,
+  noteId: string,
+  revision: number,
+): Promise<StoredMarkdownOp[]> {
+  const db = makeDb(d1);
+  const rows = await db
+    .select()
+    .from(noteOps)
+    .where(
+      and(
+        eq(noteOps.userId, userId),
+        eq(noteOps.noteId, noteId),
+        sql`${noteOps.revision} > ${revision}`,
+      ),
+    )
+    .orderBy(asc(noteOps.revision));
+  return rows.map((row) => ({
+    id: row.id,
+    note_id: row.noteId,
+    revision: row.revision,
+    client_id: row.clientId,
+    client_seq: row.clientSeq,
+    op: JSON.parse(row.opJson) as MarkdownOp,
+    created_at: iso(row.createdAt)!,
+  }));
 }
 
 // --- Attachments ---

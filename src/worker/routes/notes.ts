@@ -19,6 +19,7 @@ import {
   listBacklinks,
   deleteUnreferencedAttachments,
   listAttachmentRecordsForNote,
+  applyNoteOps,
 } from "../db/queries";
 
 type AuthVars = { userId: string; userEmail: string };
@@ -28,6 +29,19 @@ export const notesRoutes = new Hono<{ Bindings: Env; Variables: AuthVars }>();
 const noteBodySchema = z.object({
   title: z.string().optional(),
   content: z.string().optional(),
+});
+
+const markdownOpSchema = z.object({
+  start: z.number().int().nonnegative(),
+  deleteCount: z.number().int().nonnegative(),
+  insert: z.string(),
+});
+
+const noteOpsBodySchema = z.object({
+  clientId: z.string().min(1).max(160),
+  clientSeq: z.number().int().nonnegative(),
+  baseRevision: z.number().int().nonnegative(),
+  ops: z.array(markdownOpSchema).min(1).max(100),
 });
 
 const pinSchema = z.object({
@@ -77,6 +91,32 @@ notesRoutes.put("/:id", zValidator("json", noteBodySchema), async (c) => {
     await Promise.all(removed.map((record) => c.env.ATTACHMENTS.delete(record.objectKey)));
   }
   return c.json({ note });
+});
+
+notesRoutes.post("/:id/ops", zValidator("json", noteOpsBodySchema), async (c) => {
+  const body = c.req.valid("json");
+  let result: Awaited<ReturnType<typeof applyNoteOps>>;
+  try {
+    result = await applyNoteOps(c.env.DB, c.get("userId"), c.req.param("id"), body);
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("Invalid markdown op")) {
+      return c.json({ error: error.message }, 400);
+    }
+    throw error;
+  }
+  if (!result.ok && result.reason === "not_found") return c.json({ error: "Not found" }, 404);
+  if (!result.ok && result.reason === "conflict") {
+    return c.json({ error: "Conflict", note: result.note, ops: result.ops }, 409);
+  }
+
+  const removed = await deleteUnreferencedAttachments(
+    c.env.DB,
+    c.get("userId"),
+    c.req.param("id"),
+    result.note.content,
+  );
+  await Promise.all(removed.map((record) => c.env.ATTACHMENTS.delete(record.objectKey)));
+  return c.json({ note: result.note, applied: result.applied });
 });
 
 notesRoutes.delete("/:id", async (c) => {

@@ -11,7 +11,7 @@
 //
 // Idempotent: re-running updates the user's password to match .env.
 
-import { hashPassword } from "@better-auth/utils/password";
+import { hashPassword } from "better-auth/crypto";
 import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync, unlinkSync } from "node:fs";

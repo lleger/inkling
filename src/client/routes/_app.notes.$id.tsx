@@ -10,12 +10,13 @@ import { useSettings } from "../hooks/useSettings";
 import { useDailyNote } from "../hooks/useDailyNote";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { noteQuery } from "../lib/queries";
-import { updateNote } from "../lib/api";
+import { applyNoteOps, NoteOpsConflictError } from "../lib/api";
 import { invalidateBacklinks, invalidateNotes, writeCachedNote } from "../lib/note-cache";
 import { normalizeMarkdown } from "../lib/normalize-markdown";
 import { clearDoneTasks } from "../lib/clear-done-tasks";
 import { addDays, dailyFolder, isAfterDay, parseDailyTitle } from "../lib/daily-notes";
 import { saveStatusMeta } from "../lib/save-status";
+import { diffMarkdownOp, transformMarkdownOp } from "../../shared/markdown-ops";
 import { PageLoading, RouteError } from "../components/LoadStates";
 import {
   normalizeHeadingText,
@@ -58,6 +59,9 @@ function NoteRoute() {
   const pendingContentRef = useRef<string | null>(null);
   const currentContentRef = useRef<string>("");
   const lastSavedContentRef = useRef<string>("");
+  const lastSavedRevisionRef = useRef(0);
+  const clientIdRef = useRef<string>(getSyncClientId());
+  const clientSeqRef = useRef<number>(getSyncClientSeq());
   const previousSaveStatusRef = useRef<SaveStatus>("saved");
   const retryCountRef = useRef(0);
   const loadedNoteIdRef = useRef<string>("");
@@ -88,6 +92,7 @@ function NoteRoute() {
     loadedNoteIdRef.current = note.id;
     currentContentRef.current = note.content;
     lastSavedContentRef.current = note.content;
+    lastSavedRevisionRef.current = note.revision;
     pendingContentRef.current = null;
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     retryCountRef.current = 0;
@@ -161,12 +166,64 @@ function NoteRoute() {
   useEffect(() => () => setGlobalSaveStatus("saved"), [setGlobalSaveStatus]);
 
   const saveMutation = useMutation({
-    mutationFn: (content: string) => updateNote(id, { content }),
-    onSuccess: (savedNote, content) => {
-      lastSavedContentRef.current = content;
+    mutationFn: async (input: {
+      content: string;
+      baseContent: string;
+      baseRevision: number;
+      clientSeq: number;
+    }) => {
+      const op = diffMarkdownOp(input.baseContent, input.content);
+      if (!op) return { note: note!, rebased: false };
+      try {
+        const result = await applyNoteOps(id, {
+          clientId: clientIdRef.current,
+          clientSeq: input.clientSeq,
+          baseRevision: input.baseRevision,
+          ops: [op],
+        });
+        return { note: result.note, rebased: false };
+      } catch (error) {
+        if (!(error instanceof NoteOpsConflictError)) throw error;
+        if (error.ops.length === 0) throw error;
+        let rebasedOp = op;
+        for (const remote of error.ops) {
+          const transformed = transformMarkdownOp(rebasedOp, remote.op);
+          if (!transformed) throw error;
+          rebasedOp = transformed;
+        }
+        const result = await applyNoteOps(id, {
+          clientId: clientIdRef.current,
+          clientSeq: input.clientSeq,
+          baseRevision: error.note.revision,
+          ops: [rebasedOp],
+        });
+        return { note: result.note, rebased: true };
+      }
+    },
+    onSuccess: ({ note: savedNote, rebased }, input) => {
+      if (rebased && savedNote.content !== input.content) {
+        if (input.content === currentContentRef.current && pendingContentRef.current === null) {
+          currentContentRef.current = savedNote.content;
+          updateStats(savedNote.content);
+          setEditorKey((key) => key + 1);
+        } else {
+          setSaveStatus("failed");
+          showToast({
+            message: "This note changed on another device. Refresh to load the latest version.",
+            duration: 30_000,
+            action: {
+              label: "Refresh",
+              onClick: () => window.location.reload(),
+            },
+          });
+          return;
+        }
+      }
+      lastSavedContentRef.current = savedNote.content;
+      lastSavedRevisionRef.current = savedNote.revision;
       retryCountRef.current = 0;
       setSaveStatus(
-        content === currentContentRef.current && pendingContentRef.current === null
+        input.content === currentContentRef.current && pendingContentRef.current === null
           ? "saved"
           : "unsaved",
       );
@@ -182,9 +239,27 @@ function NoteRoute() {
   const saveContent = useCallback(
     async (content: string) => {
       setSaveStatus("saving");
+      const baseContent = lastSavedContentRef.current;
+      const baseRevision = lastSavedRevisionRef.current;
+      const clientSeq = clientSeqRef.current;
+      clientSeqRef.current++;
+      setSyncClientSeq(clientSeqRef.current);
       try {
-        await saveMutation.mutateAsync(content);
-      } catch {
+        await saveMutation.mutateAsync({ content, baseContent, baseRevision, clientSeq });
+      } catch (error) {
+        if (error instanceof NoteOpsConflictError) {
+          retryCountRef.current = 0;
+          setSaveStatus("failed");
+          showToast({
+            message: "This note changed on another device. Refresh to load the latest version.",
+            duration: 30_000,
+            action: {
+              label: "Refresh",
+              onClick: () => window.location.reload(),
+            },
+          });
+          return;
+        }
         retryCountRef.current++;
         if (retryCountRef.current < 3) {
           const delay = 2000 * Math.pow(2, retryCountRef.current - 1);
@@ -403,4 +478,25 @@ function getElementHeading(
   if (!text) return null;
 
   return { level: Number(match[1]) as TocHeading["level"], text };
+}
+
+const syncClientIdKey = "inkling:sync-client-id";
+const syncClientSeqKey = "inkling:sync-client-seq";
+
+function getSyncClientId(): string {
+  const existing = window.localStorage.getItem(syncClientIdKey);
+  if (existing) return existing;
+  const next = crypto.randomUUID();
+  window.localStorage.setItem(syncClientIdKey, next);
+  return next;
+}
+
+function getSyncClientSeq(): number {
+  const raw = window.localStorage.getItem(syncClientSeqKey);
+  const parsed = raw ? Number.parseInt(raw, 10) : 0;
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+}
+
+function setSyncClientSeq(seq: number): void {
+  window.localStorage.setItem(syncClientSeqKey, String(seq));
 }

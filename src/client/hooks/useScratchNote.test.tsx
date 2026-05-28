@@ -31,6 +31,7 @@ const scratchNote: Note = {
   ...scratchMeta,
   user_id: "u",
   content: "# Scratch\n\nold text",
+  revision: 0,
   deleted_at: null,
 };
 

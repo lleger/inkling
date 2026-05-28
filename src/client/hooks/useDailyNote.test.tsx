@@ -54,6 +54,7 @@ const newDailyNote: Note = {
   task_done: 0,
   task_total: 0,
   tags: "[]",
+  revision: 0,
   pinned: 0,
   folder: null,
   deleted_at: null,
