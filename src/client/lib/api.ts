@@ -1,7 +1,6 @@
 import type {
   Note,
   NoteMeta,
-  User,
   DeletedNoteMeta,
   NoteVersionMeta,
   NoteVersion,
@@ -26,11 +25,6 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     throw new Error(`API error: ${res.status}`);
   }
   return res.json();
-}
-
-export async function fetchUser(): Promise<User> {
-  const data = await request<{ sub: string; email: string }>("/api/user");
-  return data;
 }
 
 export async function fetchNotes(query?: string): Promise<NoteMeta[]> {

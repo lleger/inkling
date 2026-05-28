@@ -7,7 +7,7 @@ export interface Segment {
 }
 
 export const MARKER_STYLE = "opacity: 0.45";
-export const TAG_STYLE =
+const TAG_STYLE =
   "background: color-mix(in srgb, var(--color-accent), transparent 85%); color: var(--color-accent); padding: 1px 6px; border-radius: 9999px; font-size: 0.9em; font-weight: 500";
 
 const TAG_LINE_RE = /#([a-zA-Z0-9_-]+)/g;

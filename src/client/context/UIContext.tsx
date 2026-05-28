@@ -33,11 +33,11 @@ const toastEventName = "inkling:toast";
 export const desktopSidebarQuery = "(min-width: 1024px)";
 const desktopSidebarMinWidth = 1024;
 export const defaultSidebarWidth = 224;
-export const minSidebarWidth = defaultSidebarWidth;
+export const minSidebarWidth = 224;
 export const maxSidebarWidth = 384;
 const sidebarWidthStorageKey = "inkling:sidebar-width";
 
-export function clampSidebarWidth(width: number) {
+function clampSidebarWidth(width: number) {
   return Math.min(maxSidebarWidth, Math.max(minSidebarWidth, Math.round(width)));
 }
 

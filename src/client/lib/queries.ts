@@ -48,13 +48,6 @@ export const versionQuery = (noteId: string, versionId: string | null) =>
     enabled: !!noteId && !!versionId,
   });
 
-export const userQuery = () =>
-  queryOptions({
-    queryKey: queryKeys.user,
-    queryFn: () => api.fetchUser(),
-    staleTime: Infinity,
-  });
-
 export const settingsQuery = () =>
   queryOptions({
     queryKey: queryKeys.settings,

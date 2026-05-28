@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { DeletedNoteMeta, Note, NoteMeta } from "../types";
 import { queryKeys } from "./queries";
 
-export function noteToMeta(note: Note): NoteMeta {
+function noteToMeta(note: Note): NoteMeta {
   return {
     id: note.id,
     title: note.title,

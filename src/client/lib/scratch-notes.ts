@@ -1,9 +1,9 @@
 import { dailyTitle } from "./daily-notes";
 import type { NoteMeta } from "../types";
 
-export const SCRATCH_NOTE_TITLE = "Scratch";
-export const SCRATCH_NOTE_FOLDER = "Scratch";
-export const DEFAULT_SCRATCH_NOTE_TEMPLATE = "# Scratch\n\n";
+const SCRATCH_NOTE_TITLE = "Scratch";
+const SCRATCH_NOTE_FOLDER = "Scratch";
+const DEFAULT_SCRATCH_NOTE_TEMPLATE = "# Scratch\n\n";
 
 export function scratchTitle(): string {
   return SCRATCH_NOTE_TITLE;

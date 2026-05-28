@@ -40,11 +40,6 @@ export interface DeletedNoteMeta {
   created_at: string;
 }
 
-export interface User {
-  sub: string;
-  email: string;
-}
-
 export type SaveStatus = "saved" | "saving" | "unsaved" | "failed";
 export type EditorMode = "markdown" | "richtext" | "split";
 export type AccentColor =

@@ -50,7 +50,7 @@ export function transformMarkdownOp(local: MarkdownOp, remote: MarkdownOp): Mark
   return null;
 }
 
-export function assertValidMarkdownOp(content: string, op: MarkdownOp): void {
+function assertValidMarkdownOp(content: string, op: MarkdownOp): void {
   if (!Number.isInteger(op.start) || op.start < 0 || op.start > content.length) {
     throw new Error("Invalid markdown op start");
   }

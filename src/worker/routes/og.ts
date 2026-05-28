@@ -9,7 +9,7 @@ const FETCH_TIMEOUT_MS = 5_000;
 const MAX_RESPONSE_BYTES = 1_048_576; // 1 MB
 const CACHE_TTL_SECONDS = 86_400; // 24h
 
-export type OgPreview = {
+type OgPreview = {
   url: string;
   finalUrl: string;
   title: string | null;

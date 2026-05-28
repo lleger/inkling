@@ -13,7 +13,7 @@ type SessionData = {
   user: { id: string; email: string };
 } | null;
 
-export function stepUpIdentifier(sessionId: string) {
+function stepUpIdentifier(sessionId: string) {
   return `step-up:${sessionId}`;
 }
 

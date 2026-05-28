@@ -186,5 +186,3 @@ export function getAuth(env: Env, requestUrl: string, ctx?: ExecutionContext) {
     },
   });
 }
-
-export type Auth = ReturnType<typeof getAuth>;

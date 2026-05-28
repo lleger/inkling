@@ -291,7 +291,7 @@ export async function updateNote(
   return getNote(d1, userId, noteId);
 }
 
-export interface StoredMarkdownOp {
+interface StoredMarkdownOp {
   id: string;
   note_id: string;
   revision: number;
@@ -400,7 +400,7 @@ export async function applyNoteOps(
   return { ok: true, note: (await getNote(d1, userId, noteId))!, applied: input.ops.length };
 }
 
-export async function listMarkdownOpsAfter(
+async function listMarkdownOpsAfter(
   d1: D1Database,
   userId: string,
   noteId: string,
@@ -433,7 +433,7 @@ export async function listMarkdownOpsAfter(
 
 const ATTACHMENT_RE = /\]\(\/api\/attachments\/([a-f0-9-]+)\/content\)/g;
 
-export function extractAttachmentIds(content: string): string[] {
+function extractAttachmentIds(content: string): string[] {
   const ids = new Set<string>();
   for (const match of content.matchAll(ATTACHMENT_RE)) {
     ids.add(match[1]);
@@ -476,7 +476,7 @@ export async function listAttachments(
   return rows.map(mapAttachment);
 }
 
-export async function getAttachment(
+async function getAttachment(
   d1: D1Database,
   userId: string,
   attachmentId: string,
@@ -554,7 +554,7 @@ export async function deleteUnreferencedAttachments(
 
 const WIKI_LINK_RE = /\[\[([a-f0-9]+)\|[^\]\n]*\]\]/g;
 
-export function extractRefIds(content: string): string[] {
+function extractRefIds(content: string): string[] {
   const set = new Set<string>();
   for (const m of content.matchAll(WIKI_LINK_RE)) {
     set.add(m[1]);
@@ -562,7 +562,7 @@ export function extractRefIds(content: string): string[] {
   return [...set];
 }
 
-export async function replaceNoteRefs(
+async function replaceNoteRefs(
   d1: D1Database,
   userId: string,
   noteId: string,
@@ -728,39 +728,6 @@ export async function moveToFolder(
     .where(and(eq(notes.id, noteId), eq(notes.userId, userId), isNull(notes.deletedAt)))
     .returning();
   return row ? mapMeta(row) : null;
-}
-
-export async function renameFolder(
-  d1: D1Database,
-  userId: string,
-  oldPath: string,
-  newPath: string,
-): Promise<number> {
-  const db = makeDb(d1);
-  const exact = await db
-    .update(notes)
-    .set({ folder: newPath })
-    .where(and(eq(notes.userId, userId), eq(notes.folder, oldPath), isNull(notes.deletedAt)));
-  const children = await db
-    .update(notes)
-    .set({ folder: sql`${newPath} || substr(${notes.folder}, ${oldPath.length + 1})` })
-    .where(
-      and(eq(notes.userId, userId), like(notes.folder, oldPath + "/%"), isNull(notes.deletedAt)),
-    );
-
-  await db
-    .update(folderMetadata)
-    .set({ path: newPath, updatedAt: new Date() })
-    .where(and(eq(folderMetadata.userId, userId), eq(folderMetadata.path, oldPath)));
-  await db
-    .update(folderMetadata)
-    .set({
-      path: sql`${newPath} || substr(${folderMetadata.path}, ${oldPath.length + 1})`,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(folderMetadata.userId, userId), like(folderMetadata.path, oldPath + "/%")));
-
-  return (exact.meta?.changes ?? 0) + (children.meta?.changes ?? 0);
 }
 
 export async function listFolderMetadata(

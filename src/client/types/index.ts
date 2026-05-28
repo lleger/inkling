@@ -4,7 +4,6 @@ export type {
   DeletedNoteMeta,
   NoteVersionMeta,
   NoteVersion,
-  User,
   SaveStatus,
   EditorMode,
   AccentColor,
