@@ -201,9 +201,11 @@ export function UrlChipPlugin() {
         }
       });
     };
+    let blurRoot: HTMLElement | null = null;
     const removeBlur = editor.registerRootListener((rootElement, prevRootElement) => {
       if (prevRootElement) prevRootElement.removeEventListener("blur", onBlur);
-      if (rootElement) rootElement.addEventListener("blur", onBlur);
+      blurRoot = rootElement;
+      if (blurRoot) blurRoot.addEventListener("blur", onBlur);
     });
 
     // 4. Backspace at the start of a text node OR at offset 0 with a chip
@@ -265,6 +267,7 @@ export function UrlChipPlugin() {
       removeSpace();
       removeEnter();
       removeBlur();
+      if (blurRoot) blurRoot.removeEventListener("blur", onBlur);
       removeBackspace();
       removePaste();
     };

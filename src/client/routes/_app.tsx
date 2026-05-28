@@ -70,7 +70,7 @@ export const Route = createFileRoute("/_app")({
 
 function AppLayout() {
   const navigate = useNavigate();
-  const location = useLocation();
+  const pathname = useLocation({ select: (location) => location.pathname });
   const ui = useUI();
   const { notes, loading: notesLoading, create, remove, restore, pin, move } = useNotes();
   const { folders: folderMetadata, setIcon: setFolderIcon } = useFolderMetadata();
@@ -113,9 +113,9 @@ function AppLayout() {
 
   // Derive active note from URL
   const activeNoteId = useMemo(() => {
-    const m = location.pathname.match(/^\/notes\/([^/]+)$/);
+    const m = pathname.match(/^\/notes\/([^/]+)$/);
     return m ? m[1] : null;
-  }, [location.pathname]);
+  }, [pathname]);
   const hasEditorStatusline = activeNoteId !== null && !ui.focusMode;
 
   const activeNote = useMemo(
