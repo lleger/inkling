@@ -1,42 +1,31 @@
+import { Suspense, lazy, useEffect, useState } from "react";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
-import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { OnChangePlugin } from "@lexical/react/LexicalOnChangePlugin";
-import { ListPlugin } from "@lexical/react/LexicalListPlugin";
-import { CheckListPlugin } from "@lexical/react/LexicalCheckListPlugin";
-import { MarkdownShortcutPlugin } from "@lexical/react/LexicalMarkdownShortcutPlugin";
-import { HorizontalRulePlugin } from "@lexical/react/LexicalHorizontalRulePlugin";
 import { $convertFromMarkdownString, $convertToMarkdownString } from "@lexical/markdown";
 import { HeadingNode, QuoteNode } from "@lexical/rich-text";
 import { ListNode, ListItemNode } from "@lexical/list";
 import { CodeNode, CodeHighlightNode } from "@lexical/code";
 import { LinkNode, AutoLinkNode } from "@lexical/link";
 import { TableNode, TableRowNode, TableCellNode } from "@lexical/table";
-import { TablePlugin } from "@lexical/react/LexicalTablePlugin";
 import { HorizontalRuleNode } from "@lexical/react/LexicalHorizontalRuleNode";
 import { HashtagNode } from "@lexical/hashtag";
 import { $createParagraphNode, $getRoot, type EditorState } from "lexical";
 import { ScrollIntoViewPlugin } from "./ScrollIntoViewPlugin";
-import { FloatingToolbar } from "./FloatingToolbar";
-import { UrlChipNode, UrlChipPlugin } from "./UrlChipNode";
-import { WikiLinkNode, WikiLinkPlugin } from "./WikiLinkNode";
+import { UrlChipNode } from "./UrlChipNode";
+import { WikiLinkNode } from "./WikiLinkNode";
 import { AttachmentNode } from "./AttachmentNode";
-import { AutoFocusPlugin } from "./editor/plugins/AutoFocusPlugin";
-import { ChecklistHitZonePlugin } from "./editor/plugins/ChecklistHitZonePlugin";
-import { ChecklistShortcutPlugin } from "./editor/plugins/ChecklistShortcutPlugin";
-import { ClickableLinkPlugin } from "./editor/plugins/ClickableLinkPlugin";
-import { CopyAsMarkdownPlugin } from "./editor/plugins/CopyAsMarkdownPlugin";
-import { ListIndentPlugin } from "./editor/plugins/ListIndentPlugin";
-import { MarkdownPastePlugin } from "./editor/plugins/MarkdownPastePlugin";
-import { SmartTypographyPlugin } from "./editor/plugins/SmartTypographyPlugin";
-import { TagZonePlugin } from "./editor/plugins/TagZonePlugin";
 import { richTextTheme } from "../lib/editor-theme";
 import { TRANSFORMERS } from "../lib/markdown-transformers";
 import { normalizeMarkdown } from "../lib/normalize-markdown";
 
-interface RichTextEditorProps {
+const RichTextEnhancements = lazy(() =>
+  import("./RichTextEnhancements").then((module) => ({ default: module.RichTextEnhancements })),
+);
+
+export interface RichTextEditorProps {
   initialContent: string;
   onChange: (markdown: string) => void;
   autoFocus?: boolean;
@@ -105,27 +94,51 @@ export function RichTextEditor({
           }
           ErrorBoundary={LexicalErrorBoundary}
         />
-        <HistoryPlugin />
-        <ListPlugin />
-        <CheckListPlugin />
-        <ListIndentPlugin />
-        <MarkdownShortcutPlugin transformers={TRANSFORMERS} />
-        <MarkdownPastePlugin />
-        <TablePlugin />
-        <HorizontalRulePlugin />
         <OnChangePlugin onChange={handleChange} ignoreSelectionChange />
-        {smartTypography && <SmartTypographyPlugin />}
-        <TagZonePlugin />
-        <ChecklistHitZonePlugin />
-        <ChecklistShortcutPlugin />
-        <FloatingToolbar />
         <ScrollIntoViewPlugin />
-        <ClickableLinkPlugin />
-        <CopyAsMarkdownPlugin copyMarkdownByDefault={copyMarkdownByDefault} />
-        <UrlChipPlugin />
-        <WikiLinkPlugin />
-        {autoFocus && <AutoFocusPlugin />}
+        <DeferredEnhancements
+          autoFocus={autoFocus}
+          copyMarkdownByDefault={copyMarkdownByDefault}
+          smartTypography={smartTypography}
+        />
       </div>
     </LexicalComposer>
   );
+}
+
+function DeferredEnhancements({
+  autoFocus,
+  copyMarkdownByDefault,
+  smartTypography,
+}: {
+  autoFocus: boolean;
+  copyMarkdownByDefault: boolean;
+  smartTypography: boolean;
+}) {
+  const ready = useIdleReady();
+  if (!ready) return null;
+  return (
+    <Suspense fallback={null}>
+      <RichTextEnhancements
+        autoFocus={autoFocus}
+        copyMarkdownByDefault={copyMarkdownByDefault}
+        smartTypography={smartTypography}
+      />
+    </Suspense>
+  );
+}
+
+function useIdleReady() {
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    if ("requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(() => setReady(true), { timeout: 1500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = globalThis.setTimeout(() => setReady(true), 0);
+    return () => globalThis.clearTimeout(id);
+  }, []);
+
+  return ready;
 }

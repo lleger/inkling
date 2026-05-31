@@ -5,12 +5,10 @@ import {
   useNavigate,
   useLocation,
 } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { Sidebar } from "../components/Sidebar";
 import { FocusOverlay } from "../components/FocusOverlay";
-import { MoveToFolderModal } from "../components/MoveToFolderModal";
-import { FolderIconPickerModal } from "../components/FolderIconPickerModal";
-import { CommandPalette, type PaletteAction } from "../components/CommandPalette";
+import type { PaletteAction } from "../components/CommandPalette";
 import {
   PanelLeftOpen,
   FilePlus,
@@ -51,6 +49,21 @@ import {
 import { authClient, signOut } from "../lib/auth-client";
 import { RouteError } from "../components/LoadStates";
 import { folderMetadataQuery, notesQuery } from "../lib/queries";
+import { preloadEditorMode } from "../lib/editor-loaders";
+
+const CommandPalette = lazy(() =>
+  import("../components/CommandPalette").then((module) => ({ default: module.CommandPalette })),
+);
+const MoveToFolderModal = lazy(() =>
+  import("../components/MoveToFolderModal").then((module) => ({
+    default: module.MoveToFolderModal,
+  })),
+);
+const FolderIconPickerModal = lazy(() =>
+  import("../components/FolderIconPickerModal").then((module) => ({
+    default: module.FolderIconPickerModal,
+  })),
+);
 
 export const Route = createFileRoute("/_app")({
   beforeLoad: async ({ context, location }) => {
@@ -116,6 +129,22 @@ function AppLayout() {
     const m = pathname.match(/^\/notes\/([^/]+)$/);
     return m ? m[1] : null;
   }, [pathname]);
+
+  useEffect(() => {
+    if (activeNoteId) {
+      preloadEditorMode(settings.defaultMode);
+      return;
+    }
+
+    const preload = () => preloadEditorMode(settings.defaultMode);
+    if ("requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(preload, { timeout: 2000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = globalThis.setTimeout(preload, 500);
+    return () => globalThis.clearTimeout(id);
+  }, [activeNoteId, settings.defaultMode]);
+
   const hasEditorStatusline = activeNoteId !== null && !ui.focusMode;
 
   const activeNote = useMemo(
@@ -270,9 +299,12 @@ function AppLayout() {
   };
 
   const selectNote = (id: string) => {
+    preloadEditorMode(settings.defaultMode);
     navigate({ to: "/notes/$id", params: { id } });
     closeSidebarOnNonDesktop();
   };
+
+  const warmEditor = () => preloadEditorMode(settings.defaultMode);
 
   const goHome = () => {
     navigate({ to: "/" });
@@ -476,6 +508,7 @@ function AppLayout() {
           loading={notesLoading}
           activeNoteId={activeNoteId}
           onSelectNote={selectNote}
+          onWarmEditor={warmEditor}
           onCreateNote={handleCreateNote}
           onDeleteNote={handleDeleteNote}
           onCollapse={() => ui.setSidebarOpen(false)}
@@ -534,38 +567,51 @@ function AppLayout() {
         <Outlet />
       </main>
 
-      <CommandPalette
-        open={ui.paletteOpen}
-        onClose={() => ui.setPaletteOpen(false)}
-        notes={notes}
-        actions={paletteActions}
-        onSelectNote={selectNote}
-        onCreateWithTitle={handleCreateWithTitle}
-      />
+      {ui.paletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            open={ui.paletteOpen}
+            onClose={() => ui.setPaletteOpen(false)}
+            notes={notes}
+            actions={paletteActions}
+            onSelectNote={selectNote}
+            onCreateWithTitle={handleCreateWithTitle}
+          />
+        </Suspense>
+      )}
 
-      <MoveToFolderModal
-        open={ui.folderModalOpen}
-        onClose={() => {
-          ui.setFolderModalOpen(false);
-          setFolderModalNoteId(null);
-        }}
-        onSelect={handleMoveToFolder}
-        currentFolder={
-          notes.find((note) => note.id === (folderModalNoteId ?? activeNote?.id))?.folder ?? null
-        }
-        allFolders={allFolders}
-      />
-      <FolderIconPickerModal
-        open={iconFolderPath !== null}
-        folderPath={iconFolderPath}
-        current={iconFolderPath ? folderMetadataByPath[iconFolderPath] : undefined}
-        onClose={() => setIconFolderPath(null)}
-        onSave={async (icon) => {
-          if (!iconFolderPath) return;
-          await setFolderIcon(iconFolderPath, icon);
-          setIconFolderPath(null);
-        }}
-      />
+      {ui.folderModalOpen && (
+        <Suspense fallback={null}>
+          <MoveToFolderModal
+            open={ui.folderModalOpen}
+            onClose={() => {
+              ui.setFolderModalOpen(false);
+              setFolderModalNoteId(null);
+            }}
+            onSelect={handleMoveToFolder}
+            currentFolder={
+              notes.find((note) => note.id === (folderModalNoteId ?? activeNote?.id))?.folder ??
+              null
+            }
+            allFolders={allFolders}
+          />
+        </Suspense>
+      )}
+      {iconFolderPath !== null && (
+        <Suspense fallback={null}>
+          <FolderIconPickerModal
+            open={iconFolderPath !== null}
+            folderPath={iconFolderPath}
+            current={iconFolderPath ? folderMetadataByPath[iconFolderPath] : undefined}
+            onClose={() => setIconFolderPath(null)}
+            onSave={async (icon) => {
+              if (!iconFolderPath) return;
+              await setFolderIcon(iconFolderPath, icon);
+              setIconFolderPath(null);
+            }}
+          />
+        </Suspense>
+      )}
       <input
         ref={fileInputRef}
         type="file"

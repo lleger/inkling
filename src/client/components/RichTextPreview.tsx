@@ -38,7 +38,7 @@ function UpdatePlugin({ content }: { content: string }) {
   return null;
 }
 
-interface RichTextPreviewProps {
+export interface RichTextPreviewProps {
   content: string;
 }
 

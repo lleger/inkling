@@ -206,6 +206,7 @@ interface SidebarProps {
   loading?: boolean;
   activeNoteId: string | null;
   onSelectNote: (id: string) => void;
+  onWarmEditor?: () => void;
   onCreateNote: () => void;
   onDeleteNote: (id: string) => void;
   onCollapse: () => void;
@@ -243,6 +244,7 @@ export function Sidebar({
   loading = false,
   activeNoteId,
   onSelectNote,
+  onWarmEditor,
   onCreateNote,
   onDeleteNote,
   onCollapse,
@@ -447,6 +449,9 @@ export function Sidebar({
           className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-2 text-left"
           style={{ paddingLeft: `${8 + depth * 16}px` }}
           onClick={() => onSelectNote(note.id)}
+          onFocus={onWarmEditor}
+          onMouseEnter={onWarmEditor}
+          onTouchStart={onWarmEditor}
         >
           {isActive && (
             <div className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-accent" />

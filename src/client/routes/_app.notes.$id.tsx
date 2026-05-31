@@ -1,17 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, useCallback } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, useCallback } from "react";
 import { Editor } from "../components/Editor";
 import { EditorStatusLine } from "../components/EditorStatusLine";
-import { MetaPanel } from "../components/MetaPanel";
-import { TableOfContentsDrawer } from "../components/TableOfContents";
 import { useUI } from "../context/UIContext";
 import { useSettings } from "../hooks/useSettings";
 import { useDailyNote } from "../hooks/useDailyNote";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { noteQuery } from "../lib/queries";
 import { applyNoteOps, NoteOpsConflictError } from "../lib/api";
-import { invalidateBacklinks, invalidateNotes, writeCachedNote } from "../lib/note-cache";
+import { preloadCachedDefaultEditorMode, preloadEditorMode } from "../lib/editor-loaders";
+import { invalidateBacklinks, writeCachedNote } from "../lib/note-cache";
 import { normalizeMarkdown } from "../lib/normalize-markdown";
 import { clearDoneTasks } from "../lib/clear-done-tasks";
 import { addDays, dailyFolder, isAfterDay, parseDailyTitle } from "../lib/daily-notes";
@@ -26,9 +25,20 @@ import {
 } from "../lib/table-of-contents";
 import type { EditorMode, SaveStatus } from "../types";
 
+const MetaPanel = lazy(() =>
+  import("../components/MetaPanel").then((module) => ({ default: module.MetaPanel })),
+);
+const TableOfContentsDrawer = lazy(() =>
+  import("../components/TableOfContents").then((module) => ({
+    default: module.TableOfContentsDrawer,
+  })),
+);
+
 export const Route = createFileRoute("/_app/notes/$id")({
-  loader: ({ context: { queryClient }, params: { id } }) =>
-    queryClient.ensureQueryData(noteQuery(id)),
+  loader: ({ context: { queryClient }, params: { id } }) => {
+    preloadCachedDefaultEditorMode();
+    return queryClient.ensureQueryData(noteQuery(id));
+  },
   component: NoteRoute,
   errorComponent: RouteError,
   pendingComponent: () => <PageLoading label="Loading note..." />,
@@ -105,6 +115,10 @@ function NoteRoute() {
   useEffect(() => {
     setGlobalSaveStatus(saveStatus);
   }, [saveStatus, setGlobalSaveStatus]);
+
+  useEffect(() => {
+    preloadEditorMode(editorMode);
+  }, [editorMode]);
 
   useEffect(() => {
     const previous = previousSaveStatusRef.current;
@@ -228,7 +242,6 @@ function NoteRoute() {
           : "unsaved",
       );
       writeCachedNote(qc, savedNote);
-      invalidateNotes(qc);
       // Saving may add/remove wiki-links → backlinks for the targets
       // change. Invalidate broadly; cheap, only refetches when panels
       // are mounted.
@@ -366,15 +379,23 @@ function NoteRoute() {
 
   return (
     <>
-      <MetaPanel note={note} wordCount={wordCount} taskStats={taskStats} />
+      {ui.metaPanelOpen && (
+        <Suspense fallback={null}>
+          <MetaPanel note={note} wordCount={wordCount} taskStats={taskStats} />
+        </Suspense>
+      )}
 
-      <TableOfContentsDrawer
-        headings={tocHeadings}
-        activeHeadingId={activeHeadingId}
-        onSelect={scrollToHeading}
-        open={outlineOpen}
-        onOpenChange={setOutlineOpen}
-      />
+      {outlineOpen && (
+        <Suspense fallback={null}>
+          <TableOfContentsDrawer
+            headings={tocHeadings}
+            activeHeadingId={activeHeadingId}
+            onSelect={scrollToHeading}
+            open={outlineOpen}
+            onOpenChange={setOutlineOpen}
+          />
+        </Suspense>
+      )}
 
       {/* Editor */}
       <Editor

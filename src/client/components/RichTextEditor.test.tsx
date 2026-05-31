@@ -55,6 +55,10 @@ describe("RichTextEditor", () => {
     const checkbox = container.querySelector('[role="checkbox"]');
     expect(checkbox?.getAttribute("aria-checked")).toBe("false");
 
+    await waitFor(() => {
+      expect(container.querySelector('[data-rich-text-enhancements-ready="true"]')).toBeTruthy();
+    });
+
     fireEvent.click(checkbox!, { clientX: 40, pageX: 40 });
     expect(checkbox?.getAttribute("aria-checked")).toBe("false");
 
@@ -97,6 +101,10 @@ describe("RichTextEditor", () => {
 
     const editable = container.querySelector("[contenteditable]");
     expect(editable).toBeTruthy();
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-rich-text-enhancements-ready="true"]')).toBeTruthy();
+    });
 
     fireEvent.paste(editable!, {
       clipboardData: {

@@ -21,6 +21,7 @@ interface HomePageProps {
   notes: NoteMeta[];
   onSelectNote: (id: string) => void;
   onCreateNote: () => void;
+  onWarmEditor?: () => void;
   onDeleteNote: (id: string) => void;
   onImportFiles: (files: FileList | File[]) => void;
   allTags: string[];
@@ -32,6 +33,7 @@ export function HomePage({
   notes,
   onSelectNote,
   onCreateNote,
+  onWarmEditor,
   onDeleteNote,
   onImportFiles,
   allTags,
@@ -210,6 +212,9 @@ export function HomePage({
           {!query && (
             <button
               onClick={onCreateNote}
+              onFocus={onWarmEditor}
+              onMouseEnter={onWarmEditor}
+              onTouchStart={onWarmEditor}
               className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-transparent py-8 text-text-muted transition-colors hover:border-text-muted hover:bg-surface-secondary hover:text-text-secondary"
             >
               <Plus size={20} strokeWidth={1.5} />
@@ -226,6 +231,9 @@ export function HomePage({
                 type="button"
                 aria-label={`Open ${note.title || "Untitled"}`}
                 onClick={() => onSelectNote(note.id)}
+                onFocus={onWarmEditor}
+                onMouseEnter={onWarmEditor}
+                onTouchStart={onWarmEditor}
                 className="block w-full rounded-lg p-4 text-left"
               >
                 <div className="mb-1 truncate pr-6 text-sm font-medium text-text">

@@ -20,6 +20,13 @@ type AuthVars = { userId: string; userEmail: string };
 
 const app = new Hono<{ Bindings: Env; Variables: AuthVars }>();
 
+app.use("*", async (c, next) => {
+  if (isScannerProbe(new URL(c.req.url).pathname)) {
+    return c.text("Not found", 404, { "Cache-Control": "no-store" });
+  }
+  await next();
+});
+
 app.onError((err, c) => {
   console.error("[worker] unhandled error:", err);
   return c.json({ error: "Internal server error" }, 500);
@@ -258,3 +265,15 @@ app.route("/api/folders", foldersRoutes);
 app.route("/api/attachments", attachmentsRoutes);
 
 export default app;
+
+function isScannerProbe(pathname: string): boolean {
+  const lowerPath = pathname.toLowerCase();
+  return (
+    lowerPath.endsWith(".php") ||
+    lowerPath === "/.env" ||
+    lowerPath.startsWith("/.env.") ||
+    lowerPath.startsWith("/wp-") ||
+    lowerPath === "/wordpress" ||
+    lowerPath.startsWith("/wordpress/")
+  );
+}

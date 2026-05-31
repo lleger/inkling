@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, FileUp, LoaderCircle, X } from "lucide-react";
-import { MarkdownEditor } from "./MarkdownEditor";
-import { RichTextEditor } from "./RichTextEditor";
-import { RichTextPreview } from "./RichTextPreview";
 import { attachmentMarkdown, formatBytes } from "./AttachmentNode";
 import { emitToast } from "../context/UIContext";
 import { uploadAttachment } from "../lib/api";
+import { loadMarkdownEditor, loadRichTextEditor, loadRichTextPreview } from "../lib/editor-loaders";
 import { queryKeys } from "../lib/queries";
 import type { EditorMode } from "../types";
+
+const MarkdownEditor = lazy(loadMarkdownEditor);
+const RichTextEditor = lazy(loadRichTextEditor);
+const RichTextPreview = lazy(loadRichTextPreview);
 
 type PendingUpload = {
   id: string;
@@ -200,6 +202,18 @@ export function Editor({
     onDragLeave: handleDragLeave,
     onDrop: handleDrop,
   };
+  const lightweightEditorFallback = (label: string) => (
+    <LightweightMarkdownEditor
+      content={contentRef.current}
+      loadingLabel={label}
+      onChange={(next) => {
+        contentRef.current = next;
+        onChange(next);
+      }}
+    />
+  );
+  const previewFallback = <MarkdownPreviewFallback content={contentRef.current} />;
+
   if (mode === "split") {
     return (
       <div
@@ -211,15 +225,19 @@ export function Editor({
         {filePicker}
         <div className="flex flex-1 flex-col gap-8 md:flex-row md:gap-6">
           <div className="flex-1 min-w-0">
-            <MarkdownEditor
-              key={`markdown-${editorRevision}`}
-              initialContent={contentRef.current}
-              onChange={onChange}
-            />
+            <Suspense fallback={lightweightEditorFallback("Loading markdown editor...")}>
+              <MarkdownEditor
+                key={`markdown-${editorRevision}`}
+                initialContent={contentRef.current}
+                onChange={onChange}
+              />
+            </Suspense>
           </div>
           <div className="h-px bg-border md:h-auto md:w-px shrink-0" />
           <div className="flex-1 min-w-0">
-            <RichTextPreview content={contentRef.current} />
+            <Suspense fallback={previewFallback}>
+              <RichTextPreview content={contentRef.current} />
+            </Suspense>
           </div>
         </div>
       </div>
@@ -236,21 +254,74 @@ export function Editor({
       {filePicker}
       <div className="flex-1">
         {mode === "markdown" ? (
-          <MarkdownEditor
-            key={`markdown-${editorRevision}`}
-            initialContent={contentRef.current}
-            onChange={onChange}
-          />
+          <Suspense fallback={lightweightEditorFallback("Loading markdown editor...")}>
+            <MarkdownEditor
+              key={`markdown-${editorRevision}`}
+              initialContent={contentRef.current}
+              onChange={onChange}
+            />
+          </Suspense>
         ) : (
-          <RichTextEditor
-            key={`rich-${editorRevision}`}
-            initialContent={contentRef.current}
-            onChange={onChange}
-            copyMarkdownByDefault={copyMarkdownByDefault}
-            smartTypography={smartTypography}
-          />
+          <Suspense fallback={lightweightEditorFallback("Loading rich text editor...")}>
+            <RichTextEditor
+              key={`rich-${editorRevision}`}
+              initialContent={contentRef.current}
+              onChange={onChange}
+              copyMarkdownByDefault={copyMarkdownByDefault}
+              smartTypography={smartTypography}
+            />
+          </Suspense>
         )}
       </div>
+    </div>
+  );
+}
+
+function LightweightMarkdownEditor({
+  content,
+  loadingLabel,
+  onChange,
+}: {
+  content: string;
+  loadingLabel: string;
+  onChange: (content: string) => void;
+}) {
+  const [value, setValue] = useState(content);
+
+  useEffect(() => {
+    setValue(content);
+  }, [content]);
+
+  return (
+    <div className="relative min-h-[300px] editor-mono">
+      <textarea
+        autoFocus
+        value={value}
+        onChange={(event) => {
+          const next = event.currentTarget.value;
+          setValue(next);
+          onChange(next);
+        }}
+        aria-label="Editor loading fallback"
+        className="editor-input min-h-[300px] w-full resize-none border-0 bg-transparent p-0 font-mono text-[15px] leading-relaxed text-text outline-none caret-accent"
+        spellCheck
+      />
+      <div className="pointer-events-none absolute right-0 bottom-0 rounded-md bg-surface-secondary px-2 py-1 text-[11px] text-text-muted shadow-sm ring-1 ring-border/60">
+        {loadingLabel}
+      </div>
+    </div>
+  );
+}
+
+function MarkdownPreviewFallback({ content }: { content: string }) {
+  const lines = content.split("\n");
+  return (
+    <div className="min-h-[300px] text-sm leading-relaxed text-text-secondary editor-rich">
+      {lines.map((line, index) => (
+        <p key={index} className={line.trim() ? "mb-2" : "h-5"}>
+          {line || "\u00a0"}
+        </p>
+      ))}
     </div>
   );
 }

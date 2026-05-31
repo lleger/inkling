@@ -268,7 +268,7 @@ function AutoFocusPlugin() {
   return null;
 }
 
-interface MarkdownEditorProps {
+export interface MarkdownEditorProps {
   initialContent: string;
   onChange: (markdown: string) => void;
   autoFocus?: boolean;

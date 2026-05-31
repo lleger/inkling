@@ -109,7 +109,7 @@ describe("useNotes", () => {
     expect(api.createNote).toHaveBeenCalledWith({ title: "New" });
     const cached = qc.getQueryData<NoteMeta[]>(queryKeys.notes);
     expect(cached?.find((n) => n.id === "3")).toBeTruthy();
-    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.notes });
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.notes, exact: true });
   });
 
   it("remove() calls deleteNote and invalidates both queries", async () => {
@@ -122,7 +122,7 @@ describe("useNotes", () => {
     });
 
     expect(api.deleteNote).toHaveBeenCalledWith("1");
-    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.notes });
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.notes, exact: true });
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.trash });
   });
 
@@ -136,7 +136,7 @@ describe("useNotes", () => {
     });
 
     expect(api.restoreNote).toHaveBeenCalledWith("1");
-    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.notes });
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.notes, exact: true });
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.trash });
   });
 

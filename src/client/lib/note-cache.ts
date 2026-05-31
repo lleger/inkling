@@ -22,7 +22,11 @@ export function upsertCachedNoteMeta(qc: QueryClient, meta: NoteMeta) {
   qc.setQueryData<NoteMeta[]>(queryKeys.notes, (prev) => {
     if (!prev) return [meta];
     const exists = prev.some((note) => note.id === meta.id);
-    return exists ? prev.map((note) => (note.id === meta.id ? meta : note)) : [meta, ...prev];
+    const next = exists ? prev.map((note) => (note.id === meta.id ? meta : note)) : [meta, ...prev];
+    return next.sort(
+      (a, b) =>
+        b.pinned - a.pinned || new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime(),
+    );
   });
 }
 
@@ -65,7 +69,7 @@ export function invalidateNote(qc: QueryClient, id: string) {
 }
 
 export function invalidateNotes(qc: QueryClient) {
-  qc.invalidateQueries({ queryKey: queryKeys.notes });
+  qc.invalidateQueries({ queryKey: queryKeys.notes, exact: true });
 }
 
 export function invalidateNoteLists(qc: QueryClient) {

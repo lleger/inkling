@@ -2,7 +2,9 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, useMemo } from "react";
 import { HomePage } from "../components/HomePage";
 import { useNotes } from "../hooks/useNotes";
+import { useSettings } from "../hooks/useSettings";
 import { useUI } from "../context/UIContext";
+import { preloadEditorMode } from "../lib/editor-loaders";
 import { PageError } from "../components/LoadStates";
 
 export const Route = createFileRoute("/_app/")({
@@ -12,6 +14,7 @@ export const Route = createFileRoute("/_app/")({
 function HomeRoute() {
   const navigate = useNavigate();
   const ui = useUI();
+  const { settings } = useSettings();
   const { notes, create, remove, restore, error, refetch } = useNotes();
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
 
@@ -35,7 +38,10 @@ function HomeRoute() {
     );
   }
 
+  const warmEditor = () => preloadEditorMode(settings.defaultMode);
+
   const handleCreate = async () => {
+    warmEditor();
     const note = await create();
     navigate({ to: "/notes/$id", params: { id: note.id } });
   };
@@ -78,8 +84,12 @@ function HomeRoute() {
   return (
     <HomePage
       notes={notes}
-      onSelectNote={(id) => navigate({ to: "/notes/$id", params: { id } })}
+      onSelectNote={(id) => {
+        warmEditor();
+        navigate({ to: "/notes/$id", params: { id } });
+      }}
       onCreateNote={handleCreate}
+      onWarmEditor={warmEditor}
       onDeleteNote={handleDelete}
       onImportFiles={handleImport}
       allTags={allTags}

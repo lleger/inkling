@@ -1,9 +1,45 @@
 import { defineConfig } from "vite";
+import type { Plugin, ViteDevServer } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import { VitePWA } from "vite-plugin-pwa";
+import type { ManifestOptions } from "vite-plugin-pwa";
+
+const manifest: Partial<ManifestOptions> = {
+  name: "Inkling",
+  short_name: "Inkling",
+  description: "A quiet place for notes.",
+  start_url: "/",
+  scope: "/",
+  display: "standalone",
+  orientation: "portrait",
+  background_color: "#FAF8F5",
+  theme_color: "#FAF8F5",
+  icons: [
+    { src: "/pwa-192.png", sizes: "192x192", type: "image/png" },
+    { src: "/pwa-512.png", sizes: "512x512", type: "image/png" },
+    {
+      src: "/pwa-maskable-512.png",
+      sizes: "512x512",
+      type: "image/png",
+      purpose: "maskable",
+    },
+  ],
+};
+
+function devManifest(): Plugin {
+  return {
+    name: "dev-manifest",
+    configureServer(server: ViteDevServer) {
+      server.middlewares.use("/manifest.webmanifest", (_req, res) => {
+        res.setHeader("Content-Type", "application/manifest+json");
+        res.end(JSON.stringify(manifest));
+      });
+    },
+  };
+}
 
 export default defineConfig({
   plugins: [
@@ -15,6 +51,7 @@ export default defineConfig({
     }),
     tailwindcss(),
     react(),
+    devManifest(),
     cloudflare({ remoteBindings: false }),
     VitePWA({
       // `prompt` lets us show a toast and ask the user to refresh instead of
@@ -34,27 +71,7 @@ export default defineConfig({
         "app-icon-light.svg",
         "app-icon-dark.svg",
       ],
-      manifest: {
-        name: "Inkling",
-        short_name: "Inkling",
-        description: "A quiet place for notes.",
-        start_url: "/",
-        scope: "/",
-        display: "standalone",
-        orientation: "portrait",
-        background_color: "#FAF8F5",
-        theme_color: "#FAF8F5",
-        icons: [
-          { src: "/pwa-192.png", sizes: "192x192", type: "image/png" },
-          { src: "/pwa-512.png", sizes: "512x512", type: "image/png" },
-          {
-            src: "/pwa-maskable-512.png",
-            sizes: "512x512",
-            type: "image/png",
-            purpose: "maskable",
-          },
-        ],
-      },
+      manifest,
       workbox: {
         // SPA fallback: any navigation request that misses the precache
         // resolves to index.html so client-side routes still work offline.

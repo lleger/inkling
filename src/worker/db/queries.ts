@@ -112,7 +112,36 @@ function computeStats(content: string) {
 // strings; convert at the boundary so the JSON contract stays stable.
 const iso = (d: Date | null | undefined): string | null => (d == null ? null : d.toISOString());
 
-function mapMeta(row: typeof notes.$inferSelect): NoteMeta {
+type NoteMetaRow = Pick<
+  typeof notes.$inferSelect,
+  | "id"
+  | "title"
+  | "preview"
+  | "wordCount"
+  | "taskDone"
+  | "taskTotal"
+  | "tags"
+  | "pinned"
+  | "folder"
+  | "createdAt"
+  | "updatedAt"
+>;
+
+const noteMetaColumns = {
+  id: notes.id,
+  title: notes.title,
+  preview: notes.preview,
+  wordCount: notes.wordCount,
+  taskDone: notes.taskDone,
+  taskTotal: notes.taskTotal,
+  tags: notes.tags,
+  pinned: notes.pinned,
+  folder: notes.folder,
+  createdAt: notes.createdAt,
+  updatedAt: notes.updatedAt,
+};
+
+function mapMeta(row: NoteMetaRow): NoteMeta {
   return {
     id: row.id,
     title: row.title,
@@ -202,7 +231,7 @@ export async function listNotes(
     where = and(where, or(like(notes.title, pattern), like(notes.content, pattern)));
   }
   const rows = await db
-    .select()
+    .select(noteMetaColumns)
     .from(notes)
     .where(where)
     .orderBy(desc(notes.pinned), desc(notes.updatedAt));

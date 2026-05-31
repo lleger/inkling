@@ -1,5 +1,5 @@
 // Inkling brand mark and wordmark.
-// The mark is a teardrop atop a stem on a 96×96 grid. The drop carries the
+// The mark is a teardrop atop a stem on a 96x96 grid. The drop carries the
 // user's chosen accent (--color-accent, already theme-aware); the stem is
 // always ink (currentColor, inherits from text). Locked silhouette: tear.
 // Spec lives in the design handoff at `Inkling Brand Lock.html`.
@@ -45,6 +45,7 @@ export function InklingWordmark({ size = 28, className }: InklingWordmarkProps) 
   return (
     <span
       className={className}
+      aria-label="Inkling"
       style={{
         display: "inline-flex",
         alignItems: "baseline",
@@ -70,7 +71,7 @@ export function InklingWordmark({ size = 28, className }: InklingWordmarkProps) 
           fill="var(--color-accent)"
         />
       </svg>
-      <span>Inkling</span>
+      <span aria-hidden="true">Inkling</span>
     </span>
   );
 }

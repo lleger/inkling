@@ -195,6 +195,16 @@ describe("API", () => {
     });
   });
 
+  describe("scanner probes", () => {
+    it("returns uncached 404s for common bot paths", async () => {
+      for (const path of ["/.env", "/wp-login.php", "/wp-includes/js.php", "/wordpress/"]) {
+        const res = await req(path);
+        expect(res.status).toBe(404);
+        expect(res.headers.get("cache-control")).toBe("no-store");
+      }
+    });
+  });
+
   describe("auth middleware", () => {
     it("returns 401 without a session and without TEST_AUTH_BYPASS", async () => {
       const env = { ...TEST_ENV, DB: db, TEST_AUTH_BYPASS: undefined };

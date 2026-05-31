@@ -3,6 +3,15 @@
 /* App theme selection is class-based; never let OS dark mode override light mode. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+@font-face {
+  font-family: "Fraunces";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fraunces-inkling.woff2") format("woff2");
+  unicode-range: U+0049, U+0067, U+0069, U+006B, U+006C, U+006E;
+}
+
 @theme {
   --color-surface: #fafaf9;
   --color-surface-secondary: #f5f3f0;

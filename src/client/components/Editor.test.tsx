@@ -29,22 +29,24 @@ const baseProps = {
 };
 
 describe("Editor", () => {
-  it("renders rich text editor in richtext mode", () => {
+  it("renders rich text editor in richtext mode", async () => {
     const { container } = render(<Editor {...baseProps} mode="richtext" />);
-    expect(container.querySelector(".editor-rich")).toBeTruthy();
+    await waitFor(() => expect(container.querySelector(".editor-rich")).toBeTruthy());
     expect(container.querySelector(".editor-mono")).toBeNull();
   });
 
-  it("renders markdown editor in markdown mode", () => {
+  it("renders markdown editor in markdown mode", async () => {
     const { container } = render(<Editor {...baseProps} mode="markdown" />);
-    expect(container.querySelector(".editor-mono")).toBeTruthy();
+    await waitFor(() => expect(container.querySelector(".editor-mono")).toBeTruthy());
     expect(container.querySelector(".editor-rich")).toBeNull();
   });
 
-  it("renders both editors in split mode", () => {
+  it("renders both editors in split mode", async () => {
     const { container } = render(<Editor {...baseProps} mode="split" />);
-    expect(container.querySelector(".editor-mono")).toBeTruthy();
-    expect(container.querySelector(".editor-rich")).toBeTruthy();
+    await waitFor(() => {
+      expect(container.querySelector(".editor-mono")).toBeTruthy();
+      expect(container.querySelector(".editor-rich")).toBeTruthy();
+    });
   });
 
   it("uses wider max-width in split mode", () => {
@@ -57,10 +59,12 @@ describe("Editor", () => {
     expect(container.firstElementChild!.className).toContain("max-w-[680px]");
   });
 
-  it("rich text side in split mode is not editable", () => {
+  it("rich text side in split mode is not editable", async () => {
     const { container } = render(<Editor {...baseProps} mode="split" />);
-    const richInput = container.querySelector(".editor-rich [contenteditable]");
-    expect(richInput?.getAttribute("contenteditable")).toBe("false");
+    await waitFor(() => {
+      const richInput = container.querySelector(".editor-rich [contenteditable]");
+      expect(richInput?.getAttribute("contenteditable")).toBe("false");
+    });
   });
 
   it("preserves controlled content while switching editor modes", async () => {
