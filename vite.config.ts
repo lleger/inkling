@@ -3,9 +3,9 @@ import type { Plugin, ViteDevServer } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { cloudflare } from "@cloudflare/vite-plugin";
-import { tanstackRouter } from "@tanstack/router-plugin/vite";
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import { VitePWA } from "vite-plugin-pwa";
-import type { ManifestOptions } from "vite-plugin-pwa";
+import type { ManifestOptions, VitePluginPWAAPI } from "vite-plugin-pwa";
 
 const manifest: Partial<ManifestOptions> = {
   name: "Inkling",
@@ -42,18 +42,19 @@ function devManifest(): Plugin {
 }
 
 export default defineConfig({
+  // Workers cannot inherit the Node prerender process environment. Render only the public shell.
+  define: { "process.env.TSS_SHELL": JSON.stringify("true") },
   plugins: [
-    tanstackRouter({
-      target: "react",
-      autoCodeSplitting: true,
-      routesDirectory: "src/client/routes",
-      generatedRouteTree: "src/client/routeTree.gen.ts",
+    cloudflare({ remoteBindings: false, viteEnvironment: { name: "ssr" } }),
+    tanstackStart({
+      srcDirectory: "src/client",
+      spa: { enabled: true, prerender: { outputPath: "/index" } },
     }),
     tailwindcss(),
     react(),
     devManifest(),
-    cloudflare({ remoteBindings: false }),
     VitePWA({
+      outDir: "dist/client",
       // `prompt` lets us show a toast and ask the user to refresh instead of
       // auto-reloading mid-edit. The editor has unsaved-changes state we'd
       // clobber otherwise.
@@ -97,5 +98,18 @@ export default defineConfig({
         skipWaiting: false,
       },
     }),
+    {
+      // Start writes index.html after both bundles close. Precache it only once it exists.
+      name: "inkling:precache-shell",
+      enforce: "post",
+      buildApp: {
+        order: "post",
+        async handler(builder) {
+          const pwa = builder.config.plugins.find((plugin) => plugin.name === "vite-plugin-pwa");
+          const api: VitePluginPWAAPI = pwa?.api;
+          await api.generateSW();
+        },
+      },
+    },
   ],
 });

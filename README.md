@@ -61,7 +61,7 @@ A minimal, fast writing app on Cloudflare Workers. Dual-mode editor with rich te
 
 ## Tech stack
 
-- React 19 + Vite + Tailwind CSS v4
+- TanStack Start + React 19 + Vite + Tailwind CSS v4
 - Lexical editor framework
 - Hono on Cloudflare Workers
 - D1 (SQLite) for storage
@@ -110,14 +110,16 @@ Schema source lives in `src/worker/db/schema.ts`. Apply migrations from `src/wor
 
 ```
 src/
-  client/                  # React SPA
+  client/                  # TanStack Start (SPA mode)
+    router.tsx             # Router and per-instance Query client
     components/            # Editor, Sidebar, HomePage, CommandPalette, etc.
     context/               # Ephemeral UI state shared across app routes
     hooks/                 # useNotes, useTheme, useSettings, useUser
     lib/                   # Markdown processing, typography, accent colors, API client
     routes/                # TanStack Router file routes and layouts
     types/                 # TypeScript types
-  worker/                  # Cloudflare Worker API
+  worker/                  # Cloudflare Worker
+    server.ts              # Dispatches /api to Hono and other requests to Start
     routes/                # Hono route handlers (notes, folders, user, settings, OG)
     middleware/            # better-auth session middleware
     db/                    # D1 schema, migrations, and queries
