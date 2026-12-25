@@ -35,8 +35,8 @@ export async function getPreview({ request }: ApiRequest) {
   let res: Response;
   try {
     res = await fetchTarget(url);
-  } catch (e) {
-    console.error("[og] fetchTarget threw:", e);
+  } catch {
+    console.error({ message: "inkling.og.failed" });
     return Response.json({ error: "fetch failed" }, { status: 502 });
   }
 

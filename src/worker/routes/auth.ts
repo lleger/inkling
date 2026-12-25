@@ -21,11 +21,11 @@ export async function signUpWithEmail({ request, context: { env, ctx } }: AuthRe
     if (upstream.ok) {
       setCookies = upstream.headers.getSetCookie?.() ?? [];
     }
-  } catch (err) {
+  } catch {
     // Better-auth throws on validation/allowlist failure. Swallow — the
     // generic 200 below already hides outcome from the client. Logged
     // server-side for debugging.
-    console.error("[sign-up] upstream error:", err);
+    console.error({ message: "inkling.signup.failed" });
   }
   const headers = new Headers({ "content-type": "application/json" });
   for (const v of setCookies) headers.append("set-cookie", v);
@@ -209,8 +209,8 @@ export async function handleAuth({ request, context: { env, ctx } }: AuthRequest
   const auth = getAuth(env, request.url, ctx);
   try {
     return await auth.handler(request);
-  } catch (err) {
-    console.error("[auth] handler threw:", err);
+  } catch {
+    console.error({ message: "inkling.auth.failed" });
     return Response.json(
       { error: "Authentication request failed. Please try again." },
       { status: 500 },

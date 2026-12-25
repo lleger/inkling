@@ -1,3 +1,4 @@
+import { observe } from "./telemetry";
 import start from "@tanstack/react-start/server-entry";
 import type { WorkerContext } from "./http";
 import type { Env } from "./types";
@@ -23,7 +24,7 @@ export default {
     if (isScannerProbe(pathname)) {
       return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
     }
-    return start.fetch(request, { context: { env, ctx } });
+    return observe(request, ctx, async () => start.fetch(request, { context: { env, ctx } }));
   },
 } satisfies ExportedHandler<Env>;
 

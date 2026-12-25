@@ -1,9 +1,12 @@
+import { inSpan } from "../telemetry";
 import type { Env } from "../types";
 import { getAuth } from "../auth";
 
 export async function resolveSession(request: Request, env: Env, ctx?: ExecutionContext) {
   const auth = getAuth(env, request.url, ctx);
-  const session = await auth.api.getSession({ headers: request.headers });
+  const session = await inSpan(ctx, "auth.session", () =>
+    auth.api.getSession({ headers: request.headers }),
+  );
   if (session?.user) return { userId: session.user.id, userEmail: session.user.email };
 
   // Test-only bypass. Vite substitutes `import.meta.env.MODE` at build time,

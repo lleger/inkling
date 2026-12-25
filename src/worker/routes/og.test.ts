@@ -132,7 +132,7 @@ describe("/api/og — input validation", () => {
       const res = await req("/api/og?url=https://example.com/page");
 
       expect(res.status).toBe(502);
-      expect(consoleError).toHaveBeenCalledWith("[og] fetchTarget threw:", expect.any(Error));
+      expect(consoleError).toHaveBeenCalledWith({ message: "inkling.og.failed" });
       consoleError.mockRestore();
     });
 

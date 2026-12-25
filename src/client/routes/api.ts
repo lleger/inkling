@@ -7,7 +7,7 @@ const apiErrors = createMiddleware().server(async ({ next }) => {
     return await next();
   } catch (error) {
     if (error instanceof Response) throw error;
-    console.error("[worker] unhandled error:", error);
+    console.error({ message: "inkling.api.failed" });
     return Response.json({ error: "Internal server error" }, { status: 500 });
   }
 });

@@ -64,7 +64,7 @@ export async function prepareUpload({
       created_at: new Date().toISOString(),
       url: `/api/attachments/${id}/content`,
     },
-    uploadUrl: `/api/attachments/uploads/${token}`,
+    uploadUrl: `/api/attachments/uploads/signed?token=${encodeURIComponent(token)}`,
     method: "PUT",
     expiresAt: new Date(payload.exp).toISOString(),
   });
@@ -75,7 +75,12 @@ export async function uploadAttachment({
   context: { env, userId },
   params,
 }: ApiRequest<"token">) {
-  const payload = await verifyUploadToken(params.token, env.BETTER_AUTH_SECRET || "");
+  const payload = await verifyUploadToken(
+    params.token === "signed"
+      ? (new URL(request.url).searchParams.get("token") ?? "")
+      : params.token,
+    env.BETTER_AUTH_SECRET || "",
+  );
   if (!payload || payload.exp < Date.now())
     return Response.json({ error: "Upload URL expired" }, { status: 401 });
   if (payload.userId !== userId) return Response.json({ error: "Forbidden" }, { status: 403 });

@@ -60,6 +60,12 @@ export function getAuth(env: Env, requestUrl: string, ctx?: ExecutionContext) {
   const allowlist = signupMode === "allowlist" ? parseAllowlist(env) : null;
   const baseUrl = new URL(requestUrl);
   return betterAuth({
+    logger: {
+      level: "warn",
+      log(level) {
+        console[level]({ message: "inkling.auth", level });
+      },
+    },
     appName: "Inkling",
     baseURL: baseUrl.origin,
     database: drizzleAdapter(makeDb(env.DB), {
