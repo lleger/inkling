@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeEach, beforeAll } from "vitest";
-import app from "./index";
-import { readSettings, writeSettings } from "./routes/settings";
+// @vitest-environment node
+import { describe, it, expect, beforeEach, beforeAll, vi } from "vitest";
+import { testRequest } from "./test-request";
 import { createTestD1 } from "./db/test-d1";
 
 // In-memory D1-compatible database backed by better-sqlite3. Drizzle queries
@@ -184,7 +184,7 @@ describe("API", () => {
   } as const;
 
   function req(path: string, init?: RequestInit) {
-    return app.request(path, init, { ...TEST_ENV, DB: db, ATTACHMENTS: attachmentsBucket });
+    return testRequest(path, init, { ...TEST_ENV, DB: db, ATTACHMENTS: attachmentsBucket });
   }
 
   describe("scanner probes", () => {
@@ -200,7 +200,7 @@ describe("API", () => {
   describe("auth middleware", () => {
     it("returns 401 without a session and without TEST_AUTH_BYPASS", async () => {
       const env = { ...TEST_ENV, DB: db, TEST_AUTH_BYPASS: undefined };
-      const res = await app.request("/api/notes", {}, env);
+      const res = await testRequest("/api/notes", {}, env);
       expect(res.status).toBe(401);
     });
 
@@ -210,21 +210,101 @@ describe("API", () => {
     });
   });
 
+  describe("server routes", () => {
+    it("returns a generic JSON error when the database fails", async () => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const response = await testRequest("/api/notes", {}, { ...TEST_ENV, DB: createTestD1() });
+        expect(response.status).toBe(500);
+        expect(await response.json()).toEqual({ error: "Internal server error" });
+      } finally {
+        log.mockRestore();
+      }
+    });
+
+    it("exposes health without a session", async () => {
+      const response = await testRequest("/api/health", {}, {});
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ ok: true });
+    });
+
+    it("requires a session on nested routes before parsing inputs", async () => {
+      for (const [method, path] of [
+        ["GET", "/api/notes/n/versions/v"],
+        ["POST", "/api/notes/n/ops"],
+        ["PUT", "/api/folders/icon"],
+        ["POST", "/api/security/step-up/totp"],
+        ["GET", "/api/attachments/a/content"],
+        ["PUT", "/api/attachments/uploads/token"],
+        ["GET", "/api/user"],
+        ["GET", "/api/og"],
+      ]) {
+        const response = await testRequest(
+          path,
+          { method },
+          { ...TEST_ENV, DB: db, TEST_AUTH_BYPASS: undefined },
+        );
+        expect(response.status).toBe(401);
+        expect(await response.json()).toEqual({ error: "Unauthorized" });
+      }
+    });
+
+    it("resolves the user through the session middleware", async () => {
+      const res = await req("/api/user");
+      expect(await res.json()).toEqual({ sub: TEST_USER_ID, email: "test@local" });
+    });
+
+    it("keeps unrecognized API paths and unsupported methods out of the document shell", async () => {
+      expect((await req("/api/does-not-exist")).status).toBe(404);
+      const res = await req("/api/notes/n/ops", { method: "DELETE" });
+      expect(res.status).toBe(405);
+      expect(res.headers.get("allow")).toBe("POST");
+    });
+
+    it("requires step-up on the protected Better Auth endpoints", async () => {
+      for (const path of [
+        "passkey/generate-register-options",
+        "passkey/delete-passkey",
+        "passkey/verify-registration",
+        "two-factor/disable",
+      ]) {
+        const response = await req("/api/auth/" + path, {
+          method: "POST",
+          headers: authHeaders(),
+          body: "{}",
+        });
+        expect(response.status).toBe(401);
+        expect(await response.text()).toBe("Unauthorized");
+      }
+    });
+
+    it("rejects invalid payloads before writes", async () => {
+      for (const [method, path, body] of [
+        ["POST", "/api/notes", { content: 123 }],
+        ["POST", "/api/notes/n/ops", { clientId: "abc", clientSeq: 0, baseRevision: 0, ops: [] }],
+        ["PUT", "/api/notes/n/pin", { pinned: "false" }],
+        ["PUT", "/api/folders/icon", { path: "  ", icon_type: null, icon_value: null }],
+        ["POST", "/api/attachments/notes/n/upload-url", { filename: "file", size: 0 }],
+        ["POST", "/api/security/change-email", { newEmail: "invalid" }],
+      ] as const) {
+        const res = await req(path, { method, headers: authHeaders(), body: JSON.stringify(body) });
+        expect(res.status).toBe(400);
+        expect(await res.json()).toMatchObject({ success: false });
+      }
+    });
+  });
+
   describe("settings", () => {
     function save(body: string, type = "application/json") {
-      const request = new Request("https://inkling.test/api/settings", {
-        method: "PUT",
-        headers: { "content-type": type },
-        body,
-      });
-      return writeSettings(request, db, TEST_USER_ID);
+      return req("/api/settings", { method: "PUT", headers: { "Content-Type": type }, body });
     }
 
     it("round-trips settings per user, including custom daily templates", async () => {
       const settings = { accent: "teal", dailyNoteTemplate: "# {{date}}" };
       expect(await (await save(JSON.stringify(settings))).json()).toEqual({ settings });
-      expect(await (await readSettings(db, TEST_USER_ID)).json()).toEqual({ settings });
-      expect(await (await readSettings(db, "another-user")).json()).toEqual({ settings: {} });
+      expect(await (await req("/api/settings")).json()).toEqual({ settings });
+      const other = await req("/api/settings", { headers: { "X-Test-User-Id": "another-user" } });
+      expect(await other.json()).toEqual({ settings: {} });
     });
 
     it("rejects malformed and invalid updates without overwriting a valid preference", async () => {
@@ -232,9 +312,7 @@ describe("API", () => {
       expect((await save("{")).status).toBe(400);
       expect((await save('{"theme":"bad"}')).status).toBe(400);
       expect((await save("{}", "text/plain")).status).toBe(415);
-      expect(await (await readSettings(db, TEST_USER_ID)).json()).toEqual({
-        settings: { theme: "dark" },
-      });
+      expect(await (await req("/api/settings")).json()).toEqual({ settings: { theme: "dark" } });
     });
   });
 

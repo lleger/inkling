@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { methodNotAllowed } from "../../worker/http";
 import { requireSession } from "../../worker/middleware/session";
 
 export const Route = createFileRoute("/api/user")({
@@ -6,7 +7,7 @@ export const Route = createFileRoute("/api/user")({
     middleware: [requireSession],
     handlers: {
       GET: ({ context }) => Response.json({ sub: context.userId, email: context.userEmail }),
-      ANY: () => new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } }),
+      ANY: () => methodNotAllowed("GET, HEAD"),
     },
   },
 });

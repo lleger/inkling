@@ -1,11 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import api from "../../worker";
+import { requireSession } from "../../worker/middleware/session";
 
-// Keep unmigrated endpoints on Hono until each has a more specific Start route.
+// Unknown API paths must never fall through to the HTML app shell.
 export const Route = createFileRoute("/api/$")({
   server: {
+    middleware: [requireSession],
     handlers: {
-      ANY: ({ request, context }) => api.fetch(request, context.env, context.ctx),
+      ANY: () => Response.json({ error: "Not found" }, { status: 404 }),
     },
   },
 });

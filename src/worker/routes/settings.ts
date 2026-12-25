@@ -1,3 +1,4 @@
+import { parseJson } from "../http";
 import { z } from "zod";
 import { eq, sql } from "drizzle-orm";
 import { makeDb } from "../db/client";
@@ -31,20 +32,8 @@ export async function readSettings(database: D1Database, userId: string) {
 }
 
 export async function writeSettings(request: Request, database: D1Database, userId: string) {
-  if (
-    request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json"
-  ) {
-    return Response.json({ error: "Expected application/json" }, { status: 415 });
-  }
-  let input: unknown;
-  try {
-    input = await request.json();
-  } catch {
-    return new Response("Malformed JSON in request body", { status: 400 });
-  }
-  const parsed = settingsSchema.safeParse(input);
-  if (!parsed.success) return Response.json(parsed, { status: 400 });
-  const body = parsed.data;
+  const body = await parseJson(request, settingsSchema);
+  if (body instanceof Response) return body;
   const json = JSON.stringify(body);
   const db = makeDb(database);
 

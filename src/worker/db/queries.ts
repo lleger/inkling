@@ -1,3 +1,4 @@
+import type { NoteOps } from "../../shared/payloads";
 import { and, eq, isNull, isNotNull, like, lt, or, sql, asc, desc, inArray } from "drizzle-orm";
 import { makeDb } from "./client";
 import { notes, noteOps, noteVersions, noteRefs, folderMetadata, attachments } from "./schema";
@@ -339,7 +340,7 @@ export async function applyNoteOps(
   d1: D1Database,
   userId: string,
   noteId: string,
-  input: { clientId: string; clientSeq: number; baseRevision: number; ops: MarkdownOp[] },
+  input: NoteOps,
 ): Promise<ApplyNoteOpsResult> {
   const existing = await getNote(d1, userId, noteId);
   if (!existing) return { ok: false, reason: "not_found" };
