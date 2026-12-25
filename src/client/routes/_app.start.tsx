@@ -1,10 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { CalendarDays, Eye, FilePlus, Feather, Pin, Search, Settings } from "lucide-react";
+import { CalendarDays, Eye, FilePlus, Pin, Search, Settings } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useUI } from "../context/UIContext";
 import { useNotes } from "../hooks/useNotes";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { isScratchNote } from "../lib/scratch-notes";
+import { InklingWordmark } from "../components/Brand";
 import { ScratchCapture } from "../components/ScratchCapture";
 import type { NoteMeta } from "../types";
 
@@ -39,9 +40,8 @@ function StartPage() {
   return (
     <div className="mx-auto w-full max-w-2xl px-5 pb-12 text-text sm:px-8">
       <header className="flex items-center justify-between py-5 text-sm">
-        <Link to="/" className="flex items-center gap-2 font-semibold">
-          <Feather size={18} className="text-accent" />
-          Inkling
+        <Link to="/" aria-label="Inkling home" className="inline-flex">
+          <InklingWordmark size={22} />
         </Link>
         <Link
           to="/settings/workspace"

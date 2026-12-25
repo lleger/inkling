@@ -33,9 +33,8 @@ const note = {
   deleted_at: null,
 };
 
-function setup(existing: typeof note | null = note) {
+function setup(existing: typeof note | null = note, { qc, Wrapper } = makeQueryWrapper()) {
   vi.useFakeTimers();
-  const { qc, Wrapper } = makeQueryWrapper();
   const notes = existing ? [existing] : [];
   qc.setQueryData(queryKeys.notes, notes);
   if (existing) {
@@ -121,4 +120,48 @@ it("creates Scratch directly in its folder on the first edit", async () => {
     folder: "Scratch",
     content: note.content,
   });
+});
+
+it("preserves a customized heading when editing today's Scratch", async () => {
+  const custom = { ...note, title: "Ideas", content: "# Ideas\n\ntext" };
+  const input = setup(custom);
+  expect(input.value).toBe(custom.content);
+  vi.mocked(api.applyNoteOps).mockResolvedValue({
+    note: { ...custom, content: custom.content + "!" },
+    applied: 1,
+  });
+  fireEvent.change(input, { target: { value: custom.content + "!" } });
+  await tick();
+  expect(api.applyNoteOps).toHaveBeenCalledWith(
+    note.id,
+    expect.objectContaining({
+      ops: [{ start: custom.content.length, deleteCount: 0, insert: "!" }],
+    }),
+  );
+});
+
+it("refreshes the date when today's entry repeats yesterday's text", async () => {
+  const input = setup({ ...note, updated_at: "2020-01-01T00:00:00Z" });
+  expect(input.value).toBe("");
+  vi.mocked(api.applyNoteOps).mockResolvedValue({ note: { ...note, revision: 4 }, applied: 1 });
+  fireEvent.change(input, { target: { value: "text" } });
+  await tick();
+  expect(api.applyNoteOps).toHaveBeenCalledWith(
+    note.id,
+    expect.objectContaining({ baseRevision: 3, ops: [{ start: 0, deleteCount: 0, insert: "" }] }),
+  );
+  expect(input.value).toBe("text");
+});
+
+it.each(["create", "edit"])("invalidates backlinks after Scratch %s", async (mode) => {
+  const wrapper = makeQueryWrapper();
+  const key = queryKeys.backlinks("target");
+  wrapper.qc.setQueryData(key, []);
+  const input = setup(mode === "create" ? null : note, wrapper);
+  vi.mocked(api.fetchNotes).mockResolvedValue([]);
+  vi.mocked(api.createNote).mockResolvedValue(note);
+  vi.mocked(api.applyNoteOps).mockResolvedValue({ note, applied: 1 });
+  fireEvent.change(input, { target: { value: "[[target]]" } });
+  await tick();
+  expect(wrapper.qc.getQueryState(key)?.isInvalidated).toBe(true);
 });

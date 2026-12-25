@@ -3,7 +3,7 @@ import { useBlocker } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { diffMarkdownOp } from "../../shared/markdown-ops";
 import * as api from "../lib/api";
-import { writeCachedNote } from "../lib/note-cache";
+import { invalidateBacklinks, writeCachedNote } from "../lib/note-cache";
 import { noteQuery } from "../lib/queries";
 import {
   findScratchNote,
@@ -15,9 +15,9 @@ import {
 import type { Note, NoteMeta } from "../types";
 
 const heading = renderScratchNoteTemplate();
-type Draft = { base: Note | undefined; text: string };
+type Draft = { base: Note | undefined; text: string; prefix: string; reset: boolean };
 
-async function saveScratch({ base, text }: Draft) {
+async function saveScratch({ base, text, prefix, reset }: Draft) {
   if (!base) {
     // Two newly opened tabs may both have seen an empty workspace.
     const create = async () => {
@@ -31,13 +31,14 @@ async function saveScratch({ base, text }: Draft) {
     };
     return navigator.locks ? navigator.locks.request("inkling-create-scratch", create) : create();
   }
-  const op = diffMarkdownOp(base.content, heading + text);
-  if (!op) return base;
+  const op = diffMarkdownOp(base.content, prefix + text);
+  if (!op && !reset) return base;
+  // Identical text still needs a revision-checked write to advance yesterday's timestamp.
   const result = await api.applyNoteOps(base.id, {
     clientId: crypto.randomUUID(),
     clientSeq: 1,
     baseRevision: base.revision,
-    ops: [op],
+    ops: [op ?? { start: 0, deleteCount: 0, insert: "" }],
   });
   return result.note;
 }
@@ -50,12 +51,10 @@ export function ScratchCapture({ notes, now }: { notes: NoteMeta[]; now: Date })
   const [draft, setDraft] = useState<Draft>();
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<"conflict" | "failed">();
-  const value =
-    !note || shouldResetScratchNote(note.updated_at, now)
-      ? ""
-      : note.content.startsWith(heading)
-        ? note.content.slice(heading.length)
-        : note.content;
+  const reset = !!note && shouldResetScratchNote(note.updated_at, now);
+  // Only restore a prefix we hid from the editable text.
+  const prefix = !note || reset || note.content.startsWith(heading) ? heading : "";
+  const value = !note || reset ? "" : note.content.slice(prefix.length);
 
   useBlocker({
     enableBeforeUnload: !!draft,
@@ -69,9 +68,10 @@ export function ScratchCapture({ notes, now }: { notes: NoteMeta[]; now: Date })
       try {
         const saved = await saveScratch(draft);
         writeCachedNote(qc, saved);
+        invalidateBacklinks(qc);
         // Keystrokes during the request belong to the next revision.
         setDraft((current) =>
-          current && current !== draft ? { ...current, base: saved } : undefined,
+          current && current !== draft ? { ...current, base: saved, reset: false } : undefined,
         );
       } catch (error) {
         if (error instanceof api.NoteOpsConflictError) {
@@ -97,7 +97,9 @@ export function ScratchCapture({ notes, now }: { notes: NoteMeta[]; now: Date })
         value={draft?.text ?? value}
         onChange={(event) => {
           const text = event.target.value;
-          setDraft((current) => ({ text, base: current ? current.base : note }));
+          setDraft((current) =>
+            current ? { ...current, text } : { text, base: note, prefix, reset },
+          );
         }}
       />
       <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs text-text-muted">
