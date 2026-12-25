@@ -221,13 +221,21 @@ const WIKI_LINK: TextMatchTransformer = {
   dependencies: [WikiLinkNode],
   export: (node) => {
     if (!$isWikiLinkNode(node)) return null;
-    return `[[${node.getNoteId()}|${node.getTitleSnapshot()}]]`;
+    // Lexical parses inline emphasis before text-match transformers.
+    // Protect delimiters in literal titles without changing the target ID.
+    const label = node
+      .getTitleSnapshot()
+      .replace(/[&*_`~[\]\\\r\n]/g, (char) => `&#${char.charCodeAt(0)};`);
+    return `[[${node.getNoteId()}|${label}]]`;
   },
   importRegExp: /\[\[([a-f0-9]+)\|([^\]\n]*)\]\]/,
   regExp: /\[\[([a-f0-9]+)\|([^\]\n]*)\]\]$/,
   replace: (textNode, match) => {
     const [, id, title] = match;
-    textNode.replace($createWikiLinkNode(id, title));
+    const label = title.replace(/&#(10|13|38|42|91|92|93|95|96|126);/g, (_, code) =>
+      String.fromCharCode(Number(code)),
+    );
+    textNode.replace($createWikiLinkNode(id, label));
   },
   trigger: "]",
   type: "text-match",

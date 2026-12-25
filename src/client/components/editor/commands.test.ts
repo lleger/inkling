@@ -1,3 +1,4 @@
+import { $createWikiLinkNode, WikiLinkNode } from "../WikiLinkNode";
 import { describe, it, expect } from "vitest";
 import { createEditor, $getRoot, $createParagraphNode, $createTextNode } from "lexical";
 import { TableCellNode, TableNode, TableRowNode } from "@lexical/table";
@@ -12,13 +13,31 @@ import { markdownFromNodes, getSelectedMarkdown } from "./plugins/CopyAsMarkdown
 
 function makeEditor() {
   return createEditor({
-    nodes: [HeadingNode, LinkNode, TableNode, TableCellNode, TableRowNode],
+    nodes: [WikiLinkNode, HeadingNode, LinkNode, TableNode, TableCellNode, TableRowNode],
     onError(error) {
       throw error;
     },
   });
 }
 describe("Rich editor commands", () => {
+  it.each(["**Example**", "_Plan_", "Q[A] & B", "`code`", "~~done~~"])(
+    "preserves a wiki link titled %s after reload",
+    (title) => {
+      const editor = makeEditor();
+      editor.update(
+        () => {
+          $getRoot().append($createParagraphNode().append($createWikiLinkNode("ab12", title)));
+          const md = $convertToMarkdownString(TRANSFORMERS);
+          $convertFromMarkdownString(md, TRANSFORMERS);
+          const links = $getRoot().getChildren()[0].getTextContent();
+          expect(links).toBe(title);
+          expect($convertToMarkdownString(TRANSFORMERS)).toBe(md);
+          expect($getRoot().getFirstDescendant()).toBeInstanceOf(WikiLinkNode);
+        },
+        { discrete: true },
+      );
+    },
+  );
   it("round-trips inline formatting, escaped pipes and links in table cells", () => {
     const editor = makeEditor();
     const input = "| **Name** | Value |\n| --- | --- |\n| A \\| B | [link](https://example.org) |";

@@ -131,7 +131,15 @@ export function useTransfer() {
     try {
       const note = destination
         ? await appendNote(destination, content)
-        : await createNote({ content });
+        : await createNote({
+            content,
+            // Keep markup in the body only. Markdown in a wiki link's title can
+            // split the link into separate text nodes when the source reopens.
+            title:
+              typeof source === "string"
+                ? undefined
+                : editor.read(() => source.getTextContent().trim().split("\n", 1)[0].slice(0, 100)),
+          });
       writeCachedNote(qc, note);
       invalidateNotes(qc);
       void qc.invalidateQueries({ queryKey: queryKeys.versions(note.id) });
@@ -148,7 +156,7 @@ export function useTransfer() {
         } else {
           const s = source.clone();
           $setSelection(s);
-          s.insertNodes([$createWikiLinkNode(note.id, note.title.replace(/[\]\n]/g, " "))]);
+          s.insertNodes([$createWikiLinkNode(note.id, note.title)]);
         }
       });
       emitToast({ message: (destination ? "Moved to " : "Created ") + note.title });
