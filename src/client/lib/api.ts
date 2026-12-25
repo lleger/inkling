@@ -1,4 +1,5 @@
 import type {
+  CreateNoteInput,
   NoteBodyInput,
   NoteOpsBodyInput,
   FolderIconInput,
@@ -46,7 +47,7 @@ export async function fetchNote(id: string): Promise<Note> {
   return data.note;
 }
 
-export async function createNote(options?: NoteBodyInput): Promise<Note> {
+export async function createNote(options?: CreateNoteInput): Promise<Note> {
   const data = await request<{ note: Note }>("/api/notes", {
     method: "POST",
     body: JSON.stringify(options || {}),

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { ACCENT_COLORS, ACCENT_NAMES } from "../../lib/accent-colors";
 import type { EditorMode, Settings } from "../../types";
@@ -123,6 +124,81 @@ export function WorkspaceSettings({ settings, onUpdateSettings }: WorkspaceSetti
           </div>
         </div>
       </section>
+      <StartSettings />
     </div>
+  );
+}
+
+function StartSettings() {
+  const url = new URL("/start", window.location.origin).href;
+  const [message, setMessage] = useState("");
+  const [hidden, setHidden] = useState(
+    () => localStorage.getItem("inkling.start.private") === "true",
+  );
+  return (
+    <section className="space-y-4 rounded-2xl border border-border bg-surface-secondary/70 p-5 text-xs text-text-secondary shadow-sm">
+      <div>
+        <h2 className="text-sm font-semibold text-text">Browser start page</h2>
+        <p className="mt-1">Open Inkling when your browser starts or when you press Home.</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-accent hover:underline"
+        >
+          Preview start page ↗
+        </a>
+        <button
+          className="rounded-lg border border-border bg-surface px-3 py-2 hover:bg-surface-hover"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(url);
+              setMessage("Copied");
+            } catch {
+              setMessage("Select and copy the address below.");
+            }
+          }}
+        >
+          Copy URL
+        </button>
+        <span role="status">{message}</span>
+      </div>
+      <code className="block select-all break-all">{url}</code>
+      <div className="flex items-center justify-between gap-4">
+        Hide scratch text and note titles until revealed on this browser
+        <Switch
+          aria-label="Start page privacy"
+          checked={hidden}
+          onCheckedChange={(value) => {
+            localStorage.setItem("inkling.start.private", String(value));
+            setHidden(value);
+          }}
+        />
+      </div>
+      <details className="leading-relaxed">
+        <summary className="cursor-pointer font-medium text-text">Browser setup</summary>
+        <ul className="mt-2 space-y-2">
+          <li>
+            <strong>Chrome</strong> · Settings → On startup → Open a specific page or set of pages →
+            Add a new page. Paste the address above.
+          </li>
+          <li>
+            <strong>Edge</strong> · Settings → Start, home, and new tabs → When Edge starts → Open
+            these pages. Add the address above.
+          </li>
+          <li>
+            <strong>Firefox</strong> · Settings → Home → Homepage and new windows → Custom URLs.
+            Paste the address above.
+          </li>
+          <li>
+            <strong>Safari on Mac</strong> · Settings → General → Homepage. Paste the address and
+            set new windows to open with Homepage.
+          </li>
+        </ul>
+        <p className="mt-2">This won’t automatically replace your browser’s new tab page.</p>
+      </details>
+    </section>
   );
 }

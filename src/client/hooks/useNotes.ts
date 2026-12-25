@@ -122,6 +122,7 @@ export function useNotes() {
     notes: query.data ?? [],
     loading: query.data === undefined && query.isLoading,
     error: query.error,
+    isLoadingError: query.isLoadingError,
     refetch: query.refetch,
     create: async (options?: { title?: string; content?: string }): Promise<Note> =>
       createMutation.mutateAsync(options),

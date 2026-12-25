@@ -6,6 +6,8 @@ export const noteBodySchema = z.object({
   content: z.string().optional(),
 });
 
+export const createNoteSchema = noteBodySchema.extend({ folder: z.string().optional() });
+
 const markdownOpSchema = z.object({
   start: z.number().int().nonnegative(),
   deleteCount: z.number().int().nonnegative(),
@@ -41,6 +43,7 @@ export const uploadUrlSchema = z.object({
   size: z.number().int().min(1).max(MAX_ATTACHMENT_BYTES),
 });
 
+export type CreateNoteInput = z.input<typeof createNoteSchema>;
 export type NoteBodyInput = z.input<typeof noteBodySchema>;
 export type NoteOpsBodyInput = z.input<typeof noteOpsBodySchema>;
 export type FolderIconInput = z.input<typeof folderIconSchema>;

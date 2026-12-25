@@ -1,5 +1,11 @@
 import { type ApiRequest, parseJson } from "../http";
-import { noteBodySchema, noteOpsBodySchema, pinSchema, folderSchema } from "../../shared/payloads";
+import {
+  createNoteSchema,
+  noteBodySchema,
+  noteOpsBodySchema,
+  pinSchema,
+  folderSchema,
+} from "../../shared/payloads";
 import {
   listNotes,
   getNote,
@@ -27,10 +33,10 @@ export async function listUserNotes({ request, context: { env, userId } }: ApiRe
 }
 
 export async function createUserNote({ request, context: { env, userId } }: ApiRequest) {
-  const body = await parseJson(request, noteBodySchema);
+  const body = await parseJson(request, createNoteSchema);
   if (body instanceof Response) return body;
 
-  const note = await createNote(env.DB, userId, body.title, body.content);
+  const note = await createNote(env.DB, userId, body.title, body.content, body.folder);
   return Response.json({ note }, { status: 201 });
 }
 
