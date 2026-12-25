@@ -32,6 +32,10 @@
     "head_sampling_rate": 1.0,
   },
 
+  // Allow version previews for PRs while keeping the stable workers.dev route off.
+  "workers_dev": false,
+  "preview_urls": true,
+
   // Custom domain. Add inkling.page to Cloudflare as a zone first, then
   // uncomment. `custom_domain: true` makes wrangler issue the cert and
   // wire DNS automatically (cleaner than the legacy `routes` pattern).
