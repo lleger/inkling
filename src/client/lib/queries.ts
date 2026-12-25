@@ -1,4 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
+import type { Settings } from "../types";
+import { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY, getCachedSettings } from "./settings";
 import * as api from "./api";
 
 export const queryKeys = {
@@ -51,7 +53,15 @@ export const versionQuery = (noteId: string, versionId: string | null) =>
 export const settingsQuery = () =>
   queryOptions({
     queryKey: queryKeys.settings,
-    queryFn: () => api.fetchSettings(),
+    // /today can populate this key before useSettings mounts. Always cache complete settings.
+    queryFn: async ({ client }): Promise<Settings> => {
+      const remote = await api.fetchSettings();
+      const next = Object.keys(remote).length
+        ? { ...DEFAULT_SETTINGS, ...remote }
+        : (client.getQueryData<Settings>(queryKeys.settings) ?? getCachedSettings());
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+      return next;
+    },
     staleTime: Infinity,
   });
 

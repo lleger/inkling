@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { useSettings } from "./useSettings";
 import { makeQueryWrapper } from "./test-utils";
+import { settingsQuery } from "../lib/queries";
 import * as api from "../lib/api";
 
 vi.mock("../lib/api");
@@ -14,6 +15,15 @@ beforeEach(() => {
 });
 
 describe("useSettings", () => {
+  it("fills defaults when /today loads settings before the app mounts", async () => {
+    vi.mocked(api.fetchSettings).mockResolvedValue({});
+    const { qc, Wrapper } = makeQueryWrapper();
+    await qc.ensureQueryData(settingsQuery());
+    const { result } = renderHook(() => useSettings(), { wrapper: Wrapper });
+    expect(result.current.settings.accent).toBe("orange");
+    expect(result.current.settings.dailyNoteFolder).toBe("Daily");
+  });
+
   it("returns default settings when nothing is cached", () => {
     vi.mocked(api.fetchSettings).mockResolvedValue({} as any);
     const { Wrapper } = makeQueryWrapper();

@@ -2,10 +2,10 @@
 
 ## Architecture
 
-React 19 + TanStack Router + TanStack Query frontend, Hono API on Cloudflare Workers with D1 (SQLite).
+TanStack Start (SPA mode) + React 19 + TanStack Router + TanStack Query frontend, Hono API on Cloudflare Workers with D1 (SQLite).
 
 - **Routes**: `src/client/routes/` — file-based, generated route tree at `src/client/routeTree.gen.ts`
-  - `__root.tsx` — outermost suspense boundary
+  - `__root.tsx` — document shell and outermost suspense boundary
   - `_app.tsx` — main shell layout (sidebar, modals, command palette, toast)
   - `_app.index.tsx` — `/` (home)
   - `_app.notes.$id.tsx` — `/notes/:id` (editor)
