@@ -31,7 +31,10 @@ const baseProps = {
 describe("Editor", () => {
   it("renders rich text editor in richtext mode", async () => {
     const { container } = render(<Editor {...baseProps} mode="richtext" />);
-    await waitFor(() => expect(container.querySelector(".editor-rich")).toBeTruthy());
+    // The first render also loads Lexical through a dynamic import on a cold test worker.
+    await waitFor(() => expect(container.querySelector(".editor-rich")).toBeTruthy(), {
+      timeout: 4000,
+    });
     expect(container.querySelector(".editor-mono")).toBeNull();
   });
 
