@@ -404,6 +404,7 @@ function NoteRoute() {
         onChange={handleContentChange}
         mode={editorMode}
         noteId={note.id}
+        focusMode={ui.focusMode}
         copyMarkdownByDefault={settings.copyMarkdownByDefault}
         smartTypography={settings.smartTypography}
         attachmentControl={({ openFilePicker, uploading }) => (

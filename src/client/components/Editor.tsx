@@ -1,3 +1,4 @@
+import { EditorActions } from "./editor/EditorActions";
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, FileUp, LoaderCircle, X } from "lucide-react";
@@ -24,6 +25,7 @@ interface EditorProps {
   onChange: (content: string) => void;
   mode: EditorMode;
   noteId?: string;
+  focusMode?: boolean;
   copyMarkdownByDefault?: boolean;
   smartTypography?: boolean;
   attachmentControl?: (props: { openFilePicker: () => void; uploading: boolean }) => ReactNode;
@@ -34,6 +36,7 @@ export function Editor({
   onChange,
   mode,
   noteId = "",
+  focusMode = false,
   copyMarkdownByDefault = false,
   smartTypography = true,
   attachmentControl,
@@ -263,13 +266,17 @@ export function Editor({
           </Suspense>
         ) : (
           <Suspense fallback={lightweightEditorFallback("Loading rich text editor...")}>
-            <RichTextEditor
-              key={`rich-${editorRevision}`}
-              initialContent={contentRef.current}
-              onChange={onChange}
-              copyMarkdownByDefault={copyMarkdownByDefault}
-              smartTypography={smartTypography}
-            />
+            <EditorActions
+              value={{ noteId, focusMode, attach: () => fileInputRef.current?.click() }}
+            >
+              <RichTextEditor
+                key={`rich-${editorRevision}`}
+                initialContent={contentRef.current}
+                onChange={onChange}
+                copyMarkdownByDefault={copyMarkdownByDefault}
+                smartTypography={smartTypography}
+              />
+            </EditorActions>
           </Suspense>
         )}
       </div>

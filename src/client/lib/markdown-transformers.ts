@@ -1,4 +1,5 @@
 import {
+  $convertFromMarkdownString,
   BOLD_ITALIC_STAR,
   BOLD_ITALIC_UNDERSCORE,
   BOLD_STAR,
@@ -36,7 +37,7 @@ import {
   TableCellNode,
   TableCellHeaderStates,
 } from "@lexical/table";
-import { $createTextNode } from "lexical";
+import { $createParagraphNode } from "lexical";
 import { $createUrlChipNode, $isUrlChipNode, UrlChipNode } from "../components/UrlChipNode";
 import { $createWikiLinkNode, $isWikiLinkNode, WikiLinkNode } from "../components/WikiLinkNode";
 import {
@@ -67,14 +68,28 @@ const TABLE_SEPARATOR_RE = /^\|[\s:]*-{2,}[\s:]*(\|[\s:]*-{2,}[\s:]*)*\|\s*$/;
 
 function parseCells(row: string): string[] {
   return row
-    .split("|")
+    .split(/(?<!\\)\|/)
     .slice(1, -1)
-    .map((cell) => cell.trim());
+    .map((cell) => cell.trim().replace(/\\\|/g, "|"));
+}
+
+// Cell content is inline Markdown. Parsing block syntax here would turn a
+// literal "#1" or a nested pipe row into another block inside the table.
+function fillCell(cell: TableCellNode, value: string) {
+  if (!value) {
+    cell.append($createParagraphNode());
+    return;
+  }
+  $convertFromMarkdownString(
+    value,
+    TRANSFORMERS.filter((t) => t.type === "text-format" || t.type === "text-match"),
+    cell,
+  );
 }
 
 const TABLE: MultilineElementTransformer = {
   dependencies: [TableNode, TableRowNode, TableCellNode],
-  export: (node) => {
+  export: (node, traverse) => {
     if (!$isTableNode(node)) return null;
 
     const rows = node.getChildren();
@@ -89,7 +104,7 @@ const TABLE: MultilineElementTransformer = {
       const cells = row.getChildren();
       const cellTexts = cells.map((cell) => {
         if (!$isTableCellNode(cell)) return "";
-        return cell.getTextContent().replace(/\n/g, " ").trim();
+        return traverse(cell).replace(/\|/g, "\\|").replace(/\n/g, " ").trim();
       });
 
       lines.push(`| ${cellTexts.join(" | ")} |`);
@@ -127,7 +142,7 @@ const TABLE: MultilineElementTransformer = {
     const headerRow = $createTableRowNode();
     for (const cellText of headerCells) {
       const cell = $createTableCellNode(TableCellHeaderStates.ROW);
-      cell.append($createTextNode(cellText));
+      fillCell(cell, cellText);
       headerRow.append(cell);
     }
     table.append(headerRow);
@@ -136,7 +151,7 @@ const TABLE: MultilineElementTransformer = {
       const row = $createTableRowNode();
       for (let i = 0; i < headerCells.length; i++) {
         const cell = $createTableCellNode(TableCellHeaderStates.NO_STATUS);
-        cell.append($createTextNode(cells[i] || ""));
+        fillCell(cell, cells[i] || "");
         row.append(cell);
       }
       table.append(row);

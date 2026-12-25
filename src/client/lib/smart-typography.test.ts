@@ -125,3 +125,16 @@ describe("getSmartReplacement", () => {
     });
   });
 });
+
+describe("arrow shortcuts", () => {
+  it.each([
+    ["-", ">", "→"],
+    ["=", ">", "⇒"],
+    ["<", "-", "←"],
+  ])("converts %s%s to %s", (prefix, key, char) => {
+    expect(getSmartReplacement(key, prefix, "")).toEqual({ char, deleteCount: 1 });
+  });
+  it.each(["https://example.org/a-", "www.example.org/a-"])("leaves %s unchanged", (url) => {
+    expect(getSmartReplacement("-", "-", "a-", url)).toBeNull();
+  });
+});
