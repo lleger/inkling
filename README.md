@@ -55,7 +55,7 @@ A minimal, fast writing app on Cloudflare Workers. Dual-mode editor with rich te
 - **Cloudflare Workers** — served from the edge, globally fast
 - **D1 (SQLite)** — notes and settings stored per-user with full CRUD API
 - **better-auth** — email/password auth with session cookies, explicit sign-up mode, optional allowlist, and optional Google OAuth config
-- **Hono** — lightweight API framework
+- **TanStack Start** — HTTP server routes with Zod payload validation
 - **Search** — full-text search across note titles and content
 - **Open Graph previews** — authenticated OG endpoint with SSRF guards and 24h cache
 
@@ -63,7 +63,7 @@ A minimal, fast writing app on Cloudflare Workers. Dual-mode editor with rich te
 
 - TanStack Start + React 19 + Vite + Tailwind CSS v4
 - Lexical editor framework
-- Hono on Cloudflare Workers
+- TanStack Start server routes on Cloudflare Workers
 - D1 (SQLite) for storage
 - `@cloudflare/vite-plugin` for unified dev/build/deploy
 - Lucide React for icons
@@ -87,6 +87,7 @@ pnpm run dev
 | `pnpm run check` | Run format check, lint, typecheck, and tests |
 | `pnpm run typecheck` | Run TypeScript with `--noEmit` |
 | `pnpm test` | Run all tests |
+| `node scripts/check-api.mjs [port]` | Check the local Worker with QA_EMAIL and QA_PASSWORD against a running preview (default port 4173) |
 | `pnpm run lint` | Lint with oxlint |
 | `pnpm run lint:fix` | Auto-fix lint issues where safe |
 | `pnpm run fmt` | Format with oxfmt |
@@ -116,11 +117,11 @@ src/
     context/               # Ephemeral UI state shared across app routes
     hooks/                 # useNotes, useTheme, useSettings, useUser
     lib/                   # Markdown processing, typography, accent colors, API client
-    routes/                # TanStack Router file routes and layouts
+    routes/                # UI and API routes, including Better Auth endpoints
     types/                 # TypeScript types
   worker/                  # Cloudflare Worker
-    server.ts              # Dispatches /api to Hono and other requests to Start
-    routes/                # Hono route handlers (notes, folders, user, settings, OG)
+    server.ts              # Passes Cloudflare bindings to TanStack Start
+    routes/                # API handlers for notes, folders, settings, attachments and OG
     middleware/            # better-auth session middleware
     db/                    # D1 schema, migrations, and queries
 ```

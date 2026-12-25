@@ -1,8 +1,5 @@
-export interface MarkdownOp {
-  start: number;
-  deleteCount: number;
-  insert: string;
-}
+import type { MarkdownOp } from "./payloads";
+export type { MarkdownOp } from "./payloads";
 
 export function diffMarkdownOp(before: string, after: string): MarkdownOp | null {
   if (before === after) return null;

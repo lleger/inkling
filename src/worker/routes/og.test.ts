@@ -1,5 +1,6 @@
+// @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import app from "../index";
+import { testRequest } from "../test-request";
 import { createTestD1 } from "../db/test-d1";
 
 const TEST_ENV = {
@@ -14,7 +15,7 @@ beforeEach(() => {
 });
 
 function req(path: string) {
-  return app.request(path, undefined, { ...TEST_ENV, DB: db });
+  return testRequest(path, undefined, { ...TEST_ENV, DB: db });
 }
 
 describe("/api/og — input validation", () => {

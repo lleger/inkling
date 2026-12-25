@@ -1,41 +1,10 @@
-import { Hono } from "hono";
+import { type AuthRequest } from "../http";
 import { eq } from "drizzle-orm";
 import { jwtVerify } from "jose";
-import type { Env } from "./types";
-import { getExecutionContext } from "./context";
-import { authMiddleware } from "./middleware/auth";
-import { getAuth } from "./auth";
-import { makeDb } from "./db/client";
-import { passkey, user, verification } from "./db/schema";
-import { notesRoutes } from "./routes/notes";
-import { userRoutes } from "./routes/user";
-import { settingsRoutes } from "./routes/settings";
-import { ogRoutes } from "./routes/og";
-import { foldersRoutes } from "./routes/folders";
-import { attachmentsRoutes } from "./routes/attachments";
-import { securityRoutes } from "./routes/security";
-import { requireStepUp, securityNotice } from "./security";
-
-type AuthVars = { userId: string; userEmail: string };
-
-const app = new Hono<{ Bindings: Env; Variables: AuthVars }>();
-
-app.use("*", async (c, next) => {
-  if (isScannerProbe(new URL(c.req.url).pathname)) {
-    return c.text("Not found", 404, { "Cache-Control": "no-store" });
-  }
-  await next();
-});
-
-app.onError((err, c) => {
-  console.error("[worker] unhandled error:", err);
-  return c.json({ error: "Internal server error" }, 500);
-});
-
-app.get("/api/health", (c) => c.json({ ok: true }));
-
-// better-auth — must be mounted BEFORE the auth middleware so /api/auth/*
-// can be reached without a session (login, signup, callback, etc.)
+import { getAuth } from "../auth";
+import { makeDb } from "../db/client";
+import { passkey, user, verification } from "../db/schema";
+import { requireStepUp, securityNotice } from "../security";
 
 // Sign-up is wrapped to prevent account-enumeration: every response body is
 // identical (200 + a fixed message). Legitimate sign-ups still get a
@@ -44,11 +13,11 @@ app.get("/api/health", (c) => c.json({ ok: true }));
 // the same body and no cookie. An attacker probing the endpoint can only
 // learn whether they got a cookie — same as the inevitable side-effect of
 // "you are now signed in."
-app.post("/api/auth/sign-up/email", async (c) => {
-  const auth = getAuth(c.env, c.req.url, getExecutionContext(c));
+export async function signUpWithEmail({ request, context: { env, ctx } }: AuthRequest) {
+  const auth = getAuth(env, request.url, ctx);
   let setCookies: string[] = [];
   try {
-    const upstream = await auth.handler(c.req.raw);
+    const upstream = await auth.handler(request);
     if (upstream.ok) {
       setCookies = upstream.headers.getSetCookie?.() ?? [];
     }
@@ -63,16 +32,16 @@ app.post("/api/auth/sign-up/email", async (c) => {
   // Body is identical for every outcome — frontend distinguishes by
   // calling getSession() afterwards.
   return new Response(JSON.stringify({}), { status: 200, headers });
-});
+}
 
-app.post("/api/auth/reset-password", async (c) => {
-  const body = (await c.req.raw
+export async function resetPassword({ request, context: { env, ctx } }: AuthRequest) {
+  const body = (await request
     .clone()
     .json()
     .catch(() => null)) as { token?: string } | null;
-  const token = body?.token || new URL(c.req.url).searchParams.get("token");
+  const token = body?.token || new URL(request.url).searchParams.get("token");
   if (token) {
-    const db = makeDb(c.env.DB);
+    const db = makeDb(env.DB);
     const [resetToken] = await db
       .select({ userId: verification.value })
       .from(verification)
@@ -90,26 +59,26 @@ app.post("/api/auth/reset-password", async (c) => {
         .where(eq(passkey.userId, resetToken.userId))
         .limit(1);
       if (existingPasskey && !account?.twoFactorEnabled) {
-        return c.json(
+        return Response.json(
           {
             error:
               "This account uses passkeys. Use a passkey to sign in, or contact support for high-risk recovery.",
           },
-          403,
+          { status: 403 },
         );
       }
     }
   }
 
-  return getAuth(c.env, c.req.url, getExecutionContext(c)).handler(c.req.raw.clone() as Request);
-});
+  return getAuth(env, request.url, ctx).handler(request);
+}
 
-app.get("/api/auth/verify-email", async (c) => {
-  const url = new URL(c.req.url);
+export async function verifyEmail({ request, context: { env, ctx } }: AuthRequest) {
+  const url = new URL(request.url);
   const token = url.searchParams.get("token");
   if (token) {
     try {
-      const jwt = await jwtVerify(token, new TextEncoder().encode(c.env.BETTER_AUTH_SECRET), {
+      const jwt = await jwtVerify(token, new TextEncoder().encode(env.BETTER_AUTH_SECRET), {
         algorithms: ["HS256"],
       });
       const requestType = jwt.payload.requestType;
@@ -122,23 +91,23 @@ app.get("/api/auth/verify-email", async (c) => {
       // Better Auth will return the authoritative invalid/expired-token response.
     }
   }
-  return getAuth(c.env, c.req.url, getExecutionContext(c)).handler(new Request(url, c.req.raw));
-});
+  return getAuth(env, request.url, ctx).handler(new Request(url, request));
+}
 
-app.all("/api/auth/passkey/generate-register-options", async (c) => {
-  const stepUp = await requireStepUp(c.env, c.req.raw, getExecutionContext(c));
+export async function generateRegisterOptions({ request, context: { env, ctx } }: AuthRequest) {
+  const stepUp = await requireStepUp(env, request, ctx);
   if (!stepUp.ok) return stepUp.response;
-  return getAuth(c.env, c.req.url, getExecutionContext(c)).handler(c.req.raw.clone() as Request);
-});
+  return getAuth(env, request.url, ctx).handler(request);
+}
 
-app.post("/api/auth/passkey/delete-passkey", async (c) => {
-  const stepUp = await requireStepUp(c.env, c.req.raw, getExecutionContext(c));
+export async function removePasskey({ request, context: { env, ctx } }: AuthRequest) {
+  const stepUp = await requireStepUp(env, request, ctx);
   if (!stepUp.ok) return stepUp.response;
-  const body = (await c.req.raw
+  const body = (await request
     .clone()
     .json()
     .catch(() => null)) as { id?: string } | null;
-  const db = makeDb(c.env.DB);
+  const db = makeDb(env.DB);
   const [account] = await db
     .select({ twoFactorEnabled: user.twoFactorEnabled })
     .from(user)
@@ -150,20 +119,18 @@ app.post("/api/auth/passkey/delete-passkey", async (c) => {
     .where(eq(passkey.userId, stepUp.session.user.id))
     .limit(2);
   if (body?.id && existingPasskeys.length <= 1 && !account?.twoFactorEnabled) {
-    return c.json(
+    return Response.json(
       {
         error: "Add another passkey or enable authenticator app 2FA before removing this passkey.",
       },
-      400,
+      { status: 400 },
     );
   }
-  const res = await getAuth(c.env, c.req.url, getExecutionContext(c)).handler(
-    c.req.raw.clone() as Request,
-  );
+  const res = await getAuth(env, request.url, ctx).handler(request);
   if (res.ok) {
     securityNotice(
-      c.env,
-      getExecutionContext(c),
+      env,
+      ctx,
       stepUp.session.user.email,
       "Inkling passkey removed",
       "Passkey removed",
@@ -171,30 +138,27 @@ app.post("/api/auth/passkey/delete-passkey", async (c) => {
     );
   }
   return res;
-});
+}
 
-app.post("/api/auth/passkey/update-passkey", async (c) => {
-  return getAuth(c.env, c.req.url, getExecutionContext(c)).handler(c.req.raw.clone() as Request);
-});
-
-app.post("/api/auth/two-factor/disable", async (c) => {
-  const stepUp = await requireStepUp(c.env, c.req.raw, getExecutionContext(c));
+export async function disableTwoFactor({ request, context: { env, ctx } }: AuthRequest) {
+  const stepUp = await requireStepUp(env, request, ctx);
   if (!stepUp.ok) return stepUp.response;
-  const [existingPasskey] = await makeDb(c.env.DB)
+  const [existingPasskey] = await makeDb(env.DB)
     .select({ id: passkey.id })
     .from(passkey)
     .where(eq(passkey.userId, stepUp.session.user.id))
     .limit(1);
   if (!existingPasskey) {
-    return c.json({ error: "Add a passkey before disabling authenticator app 2FA." }, 400);
+    return Response.json(
+      { error: "Add a passkey before disabling authenticator app 2FA." },
+      { status: 400 },
+    );
   }
-  const res = await getAuth(c.env, c.req.url, getExecutionContext(c)).handler(
-    c.req.raw.clone() as Request,
-  );
+  const res = await getAuth(env, request.url, ctx).handler(request);
   if (res.ok) {
     securityNotice(
-      c.env,
-      getExecutionContext(c),
+      env,
+      ctx,
       stepUp.session.user.email,
       "Inkling two-factor authentication disabled",
       "Two-factor authentication disabled",
@@ -202,21 +166,19 @@ app.post("/api/auth/two-factor/disable", async (c) => {
     );
   }
   return res;
-});
+}
 
-app.post("/api/auth/two-factor/verify-totp", async (c) => {
-  const session = await getAuth(c.env, c.req.url, getExecutionContext(c)).api.getSession({
-    headers: c.req.raw.headers,
+export async function verifyAuthTotp({ request, context: { env, ctx } }: AuthRequest) {
+  const session = await getAuth(env, request.url, ctx).api.getSession({
+    headers: request.headers,
   });
   const wasDisabled =
     session?.user && !(session.user as { twoFactorEnabled?: boolean }).twoFactorEnabled;
-  const res = await getAuth(c.env, c.req.url, getExecutionContext(c)).handler(
-    c.req.raw.clone() as Request,
-  );
+  const res = await getAuth(env, request.url, ctx).handler(request);
   if (res.ok && session?.user?.email && wasDisabled) {
     securityNotice(
-      c.env,
-      getExecutionContext(c),
+      env,
+      ctx,
       session.user.email,
       "Inkling two-factor authentication enabled",
       "Two-factor authentication enabled",
@@ -224,18 +186,16 @@ app.post("/api/auth/two-factor/verify-totp", async (c) => {
     );
   }
   return res;
-});
+}
 
-app.post("/api/auth/passkey/verify-registration", async (c) => {
-  const session = await requireStepUp(c.env, c.req.raw, getExecutionContext(c));
+export async function verifyRegistration({ request, context: { env, ctx } }: AuthRequest) {
+  const session = await requireStepUp(env, request, ctx);
   if (!session.ok) return session.response;
-  const res = await getAuth(c.env, c.req.url, getExecutionContext(c)).handler(
-    c.req.raw.clone() as Request,
-  );
+  const res = await getAuth(env, request.url, ctx).handler(request);
   if (res.ok) {
     securityNotice(
-      c.env,
-      getExecutionContext(c),
+      env,
+      ctx,
       session.session.user.email,
       "New Inkling passkey added",
       "New passkey added",
@@ -243,37 +203,17 @@ app.post("/api/auth/passkey/verify-registration", async (c) => {
     );
   }
   return res;
-});
+}
 
-app.all("/api/auth/*", async (c) => {
-  const auth = getAuth(c.env, c.req.url, getExecutionContext(c));
+export async function handleAuth({ request, context: { env, ctx } }: AuthRequest) {
+  const auth = getAuth(env, request.url, ctx);
   try {
-    return await auth.handler(c.req.raw.clone() as Request);
+    return await auth.handler(request);
   } catch (err) {
     console.error("[auth] handler threw:", err);
-    return c.json({ error: "Authentication request failed. Please try again." }, 500);
+    return Response.json(
+      { error: "Authentication request failed. Please try again." },
+      { status: 500 },
+    );
   }
-});
-
-app.use("/api/*", authMiddleware);
-app.route("/api/security", securityRoutes);
-app.route("/api/user", userRoutes);
-app.route("/api/notes", notesRoutes);
-app.route("/api/settings", settingsRoutes);
-app.route("/api/og", ogRoutes);
-app.route("/api/folders", foldersRoutes);
-app.route("/api/attachments", attachmentsRoutes);
-
-export default app;
-
-function isScannerProbe(pathname: string): boolean {
-  const lowerPath = pathname.toLowerCase();
-  return (
-    lowerPath.endsWith(".php") ||
-    lowerPath === "/.env" ||
-    lowerPath.startsWith("/.env.") ||
-    lowerPath.startsWith("/wp-") ||
-    lowerPath === "/wordpress" ||
-    lowerPath.startsWith("/wordpress/")
-  );
 }

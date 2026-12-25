@@ -2,7 +2,7 @@
  * Test-only D1Database shim backed by better-sqlite3 (in-memory).
  *
  * Implements just enough of the D1 surface for Drizzle's d1 driver and
- * our Hono routes:
+ * our server routes:
  *   - prepare(sql).bind(...).all()
  *   - prepare(sql).bind(...).first()
  *   - prepare(sql).bind(...).run()
