@@ -1,14 +1,7 @@
-import { Hono } from "hono";
 import { z } from "zod";
-import { zValidator } from "@hono/zod-validator";
 import { eq, sql } from "drizzle-orm";
-import type { Env } from "../types";
 import { makeDb } from "../db/client";
 import { userSettings } from "../db/schema";
-
-type AuthVars = { userId: string; userEmail: string };
-
-export const settingsRoutes = new Hono<{ Bindings: Env; Variables: AuthVars }>();
 
 const settingsSchema = z
   .object({
@@ -22,26 +15,38 @@ const settingsSchema = z
   })
   .passthrough();
 
-settingsRoutes.get("/", async (c) => {
-  const db = makeDb(c.env.DB);
+export async function readSettings(database: D1Database, userId: string) {
+  const db = makeDb(database);
   const [row] = await db
     .select({ settings: userSettings.settings })
     .from(userSettings)
-    .where(eq(userSettings.userId, c.get("userId")))
+    .where(eq(userSettings.userId, userId))
     .limit(1);
-  if (!row) return c.json({ settings: {} });
+  if (!row) return Response.json({ settings: {} });
   try {
-    return c.json({ settings: JSON.parse(row.settings) });
+    return Response.json({ settings: JSON.parse(row.settings) });
   } catch {
-    return c.json({ settings: {} });
+    return Response.json({ settings: {} });
   }
-});
+}
 
-settingsRoutes.put("/", zValidator("json", settingsSchema), async (c) => {
-  const body = c.req.valid("json");
+export async function writeSettings(request: Request, database: D1Database, userId: string) {
+  if (
+    request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json"
+  ) {
+    return Response.json({ error: "Expected application/json" }, { status: 415 });
+  }
+  let input: unknown;
+  try {
+    input = await request.json();
+  } catch {
+    return new Response("Malformed JSON in request body", { status: 400 });
+  }
+  const parsed = settingsSchema.safeParse(input);
+  if (!parsed.success) return Response.json(parsed, { status: 400 });
+  const body = parsed.data;
   const json = JSON.stringify(body);
-  const userId = c.get("userId");
-  const db = makeDb(c.env.DB);
+  const db = makeDb(database);
 
   await db
     .insert(userSettings)
@@ -51,5 +56,5 @@ settingsRoutes.put("/", zValidator("json", settingsSchema), async (c) => {
       set: { settings: sql`excluded.settings` },
     });
 
-  return c.json({ settings: body });
-});
+  return Response.json({ settings: body });
+}

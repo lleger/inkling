@@ -87,6 +87,7 @@ pnpm run dev
 | `pnpm run check` | Run format check, lint, typecheck, and tests |
 | `pnpm run typecheck` | Run TypeScript with `--noEmit` |
 | `pnpm test` | Run all tests |
+| `node scripts/check-api.mjs [port]` | Check the local Worker with QA_EMAIL and QA_PASSWORD against a running preview (default port 4173) |
 | `pnpm run lint` | Lint with oxlint |
 | `pnpm run lint:fix` | Auto-fix lint issues where safe |
 | `pnpm run fmt` | Format with oxfmt |
@@ -116,11 +117,11 @@ src/
     context/               # Ephemeral UI state shared across app routes
     hooks/                 # useNotes, useTheme, useSettings, useUser
     lib/                   # Markdown processing, typography, accent colors, API client
-    routes/                # TanStack Router file routes and layouts
+    routes/                # UI and API routes. api.$.ts forwards remaining endpoints to Hono
     types/                 # TypeScript types
   worker/                  # Cloudflare Worker
-    server.ts              # Dispatches /api to Hono and other requests to Start
-    routes/                # Hono route handlers (notes, folders, user, settings, OG)
+    server.ts              # Passes Cloudflare bindings to TanStack Start
+    routes/                # API handlers for notes, folders, settings, attachments and OG
     middleware/            # better-auth session middleware
     db/                    # D1 schema, migrations, and queries
 ```

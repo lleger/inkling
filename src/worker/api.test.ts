@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, beforeAll } from "vitest";
 import app from "./index";
+import { readSettings, writeSettings } from "./routes/settings";
 import { createTestD1 } from "./db/test-d1";
 
 // In-memory D1-compatible database backed by better-sqlite3. Drizzle queries
@@ -91,7 +92,6 @@ beforeAll(async () => {
 // Tests bypass real session creation via TEST_AUTH_BYPASS=1 in env.
 // Real auth (better-auth sessions) is exercised by acceptance tests.
 const TEST_USER_ID = "test-user";
-const TEST_USER_EMAIL = "test@local";
 
 function createMemoryR2Bucket(): R2Bucket & { clear: () => void } {
   const objects = new Map<
@@ -187,14 +187,6 @@ describe("API", () => {
     return app.request(path, init, { ...TEST_ENV, DB: db, ATTACHMENTS: attachmentsBucket });
   }
 
-  describe("GET /api/health", () => {
-    it("returns ok without auth", async () => {
-      const res = await req("/api/health");
-      expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ ok: true });
-    });
-  });
-
   describe("scanner probes", () => {
     it("returns uncached 404s for common bot paths", async () => {
       for (const path of ["/.env", "/wp-login.php", "/wp-includes/js.php", "/wordpress/"]) {
@@ -208,15 +200,41 @@ describe("API", () => {
   describe("auth middleware", () => {
     it("returns 401 without a session and without TEST_AUTH_BYPASS", async () => {
       const env = { ...TEST_ENV, DB: db, TEST_AUTH_BYPASS: undefined };
-      const res = await app.request("/api/user", {}, env);
+      const res = await app.request("/api/notes", {}, env);
       expect(res.status).toBe(401);
     });
 
     it("allows the test auth bypass when explicitly enabled", async () => {
-      const res = await req("/api/user");
+      const res = await req("/api/notes");
       expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body).toEqual({ sub: TEST_USER_ID, email: TEST_USER_EMAIL });
+    });
+  });
+
+  describe("settings", () => {
+    function save(body: string, type = "application/json") {
+      const request = new Request("https://inkling.test/api/settings", {
+        method: "PUT",
+        headers: { "content-type": type },
+        body,
+      });
+      return writeSettings(request, db, TEST_USER_ID);
+    }
+
+    it("round-trips settings per user, including custom daily templates", async () => {
+      const settings = { accent: "teal", dailyNoteTemplate: "# {{date}}" };
+      expect(await (await save(JSON.stringify(settings))).json()).toEqual({ settings });
+      expect(await (await readSettings(db, TEST_USER_ID)).json()).toEqual({ settings });
+      expect(await (await readSettings(db, "another-user")).json()).toEqual({ settings: {} });
+    });
+
+    it("rejects malformed and invalid updates without overwriting a valid preference", async () => {
+      await save('{"theme":"dark"}');
+      expect((await save("{")).status).toBe(400);
+      expect((await save('{"theme":"bad"}')).status).toBe(400);
+      expect((await save("{}", "text/plain")).status).toBe(415);
+      expect(await (await readSettings(db, TEST_USER_ID)).json()).toEqual({
+        settings: { theme: "dark" },
+      });
     });
   });
 

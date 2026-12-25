@@ -8,8 +8,6 @@ import { getAuth } from "./auth";
 import { makeDb } from "./db/client";
 import { passkey, user, verification } from "./db/schema";
 import { notesRoutes } from "./routes/notes";
-import { userRoutes } from "./routes/user";
-import { settingsRoutes } from "./routes/settings";
 import { ogRoutes } from "./routes/og";
 import { foldersRoutes } from "./routes/folders";
 import { attachmentsRoutes } from "./routes/attachments";
@@ -31,8 +29,6 @@ app.onError((err, c) => {
   console.error("[worker] unhandled error:", err);
   return c.json({ error: "Internal server error" }, 500);
 });
-
-app.get("/api/health", (c) => c.json({ ok: true }));
 
 // better-auth — must be mounted BEFORE the auth middleware so /api/auth/*
 // can be reached without a session (login, signup, callback, etc.)
@@ -257,9 +253,7 @@ app.all("/api/auth/*", async (c) => {
 
 app.use("/api/*", authMiddleware);
 app.route("/api/security", securityRoutes);
-app.route("/api/user", userRoutes);
 app.route("/api/notes", notesRoutes);
-app.route("/api/settings", settingsRoutes);
 app.route("/api/og", ogRoutes);
 app.route("/api/folders", foldersRoutes);
 app.route("/api/attachments", attachmentsRoutes);

@@ -2,7 +2,7 @@
 
 ## Architecture
 
-TanStack Start (SPA mode) + React 19 + TanStack Router + TanStack Query frontend, Hono API on Cloudflare Workers with D1 (SQLite).
+TanStack Start (SPA mode) + React 19 + TanStack Router + TanStack Query frontend, Start server routes and a Hono fallback on Cloudflare Workers with D1 (SQLite).
 
 - **Routes**: `src/client/routes/` — file-based, generated route tree at `src/client/routeTree.gen.ts`
   - `__root.tsx` — document shell and outermost suspense boundary
@@ -17,9 +17,9 @@ TanStack Start (SPA mode) + React 19 + TanStack Router + TanStack Query frontend
 - **Hooks**: `src/client/hooks/` — `useNotes`, `useUser`, `useSettings`, `useTheme`. Built on TanStack Query.
 - **Queries**: `src/client/lib/queries.ts` — central query keys and `queryOptions` factories
 - **UI Context**: `src/client/context/UIContext.tsx` — ephemeral UI state shared across routes (sidebar/focus/palette/settings/folder/meta panel toggles, toast)
-- **Backend**: `src/worker/` — Hono API + Drizzle ORM, auth middleware
-  - `src/worker/routes/` — authenticated Hono routes for notes, folders, settings, user, and OG previews
-  - `src/worker/middleware/auth.ts` — better-auth session middleware for `/api/*`
+- **Backend**: `src/worker/` — Cloudflare bindings, session middleware, Drizzle ORM and legacy Hono routes
+  - `src/worker/routes/` — handlers for notes, folders, settings, attachments, security and OG previews
+  - `src/worker/middleware/resolve-session.ts` — Better Auth session lookup shared by Start and Hono
   - `src/worker/db/schema.ts` — Drizzle table definitions (notes, versions, settings, folder metadata, note refs, better-auth tables)
   - `src/worker/db/queries.ts` — query functions, all Drizzle
   - `src/worker/db/client.ts` — `makeDb(env.DB)` builds a Drizzle client per request
