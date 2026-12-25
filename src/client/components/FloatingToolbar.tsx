@@ -1,315 +1,464 @@
-import { useEffect, useLayoutEffect, useState, useCallback, useRef } from "react";
-import { Toolbar } from "@base-ui/react/toolbar";
+import { Tooltip } from "./ui/Tooltip";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import {
+  $createParagraphNode,
+  $getRoot,
   $getSelection,
   $isRangeSelection,
+  $isTextNode,
+  $setSelection,
+  $getNearestNodeFromDOMNode,
+  $getNodeByKey,
+  $parseSerializedNode,
+  $isElementNode,
+  $isParagraphNode,
   FORMAT_TEXT_COMMAND,
-  type TextFormatType,
+  type RangeSelection,
 } from "lexical";
-import { $isHeadingNode } from "@lexical/rich-text";
-import {
-  Bold,
-  Italic,
-  Strikethrough,
-  Code,
-  Link,
-  Heading1,
-  Heading2,
-  Heading3,
-  Quote,
-  List,
-  ListOrdered,
-  ListChecks,
-} from "lucide-react";
-import { $isLinkNode, TOGGLE_LINK_COMMAND } from "@lexical/link";
-import {
-  $isListNode,
-  INSERT_UNORDERED_LIST_COMMAND,
-  INSERT_ORDERED_LIST_COMMAND,
-  INSERT_CHECK_LIST_COMMAND,
-  REMOVE_LIST_COMMAND,
-} from "@lexical/list";
-import { $setBlocksType } from "@lexical/selection";
-import { $createHeadingNode, $createQuoteNode } from "@lexical/rich-text";
-import { $createParagraphNode } from "lexical";
-import { cx } from "../lib/cx";
-import { Tooltip } from "./ui/Tooltip";
+import { $isLinkNode, $toggleLink } from "@lexical/link";
+import { $createHorizontalRuleNode } from "@lexical/react/LexicalHorizontalRuleNode";
+import { Bold, Italic, Strikethrough, Code, Link, Ellipsis, ChevronDown } from "lucide-react";
+import { EditorActions } from "./editor/EditorActions";
+import { blocks, commands, blockType, turnInto } from "./editor/blocks";
+import { safeLink } from "../lib/safe-link";
+import { GridPicker, TableTools, insertGrid } from "./editor/TableTools";
+import { BlockHandle } from "./editor/BlockHandle";
+import { NotePicker, useTransfer } from "./editor/NotePicker";
+import { getSelectedMarkdown, markdownFromNodes } from "./editor/plugins/CopyAsMarkdownPlugin";
+import { emitToast } from "../context/UIContext";
 
-interface ToolbarButton {
-  icon: React.ReactNode;
-  title: string;
-  action: () => void;
-  isActive: boolean;
-}
-
-const VIEWPORT_MARGIN = 8;
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max);
+type Panel = "toolbar" | "types" | "more" | "link" | "edit" | "slash" | "grid" | "block" | "move";
+type Menu = {
+  panel: Panel;
+  rect: DOMRect;
+  selection?: RangeSelection;
+  key?: string;
+  type?: string;
+  url?: string;
+  query?: string;
+};
+const marks = [
+  ["bold", Bold],
+  ["italic", Italic],
+  ["strikethrough", Strikethrough],
+  ["code", Code],
+] as const;
+function copy(text: string) {
+  void navigator.clipboard.writeText(text).then(
+    () => emitToast({ message: "Copied" }),
+    () => emitToast({ message: "Couldn’t copy" }),
+  );
 }
 
 export function FloatingToolbar() {
   const [editor] = useLexicalComposerContext();
-  const [show, setShow] = useState(false);
-  const [anchorPosition, setAnchorPosition] = useState({ top: 0, left: 0 });
-  const [position, setPosition] = useState({ top: 0, left: 0 });
-  const [formats, setFormats] = useState<Set<TextFormatType>>(new Set());
-  const [isLink, setIsLink] = useState(false);
-  const [blockType, setBlockType] = useState<string>("paragraph");
-  const toolbarRef = useRef<HTMLDivElement>(null);
+  const actions = useContext(EditorActions);
+  const transfer = useTransfer();
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [active, setActive] = useState(0);
+  const popup = useRef<HTMLDivElement>(null);
+  const close = () => setMenu(null);
+  const options = commands.filter(
+    ([id, label]) =>
+      (id + " " + label).toLowerCase().includes(menu?.query ?? "") &&
+      (id !== "attachment" || actions.noteId),
+  );
+  const panel = menu?.panel;
 
-  const updateToolbar = useCallback(() => {
-    const selection = $getSelection();
-    if (!$isRangeSelection(selection) || selection.isCollapsed()) {
-      setShow(false);
-      return;
+  useEffect(() => {
+    const root = editor.getRootElement();
+    const off = editor.registerUpdateListener(({ editorState }) =>
+      editorState.read(() => {
+        const s = $getSelection();
+        const native = window.getSelection();
+        if (!$isRangeSelection(s) || !native?.rangeCount || !root?.contains(native.anchorNode)) {
+          setMenu((m) => (m?.panel === "toolbar" || m?.panel === "slash" ? null : m));
+          return;
+        }
+        const range = native.getRangeAt(0);
+        if (!s.isCollapsed()) {
+          const rect = range.getBoundingClientRect?.();
+          if (!rect) return;
+          const type = blockType();
+          const parent = s.anchor.getNode().getParent();
+          const url = $isLinkNode(parent) ? parent.getURL() : undefined;
+          setMenu((m) =>
+            m && m.panel !== "toolbar" && m.panel !== "slash"
+              ? m
+              : { panel: "toolbar", rect, selection: s.clone(), type, url },
+          );
+          return;
+        }
+        const node = s.anchor.getNode();
+        const p = node.getParent();
+        const text = node.getTextContent();
+        if (
+          $isTextNode(node) &&
+          $isParagraphNode(p) &&
+          p.getParent() === $getRoot() &&
+          !node.hasFormat("code") &&
+          text.startsWith("/") &&
+          p.getChildrenSize() === 1 &&
+          s.anchor.offset === text.length &&
+          /^\/[\w ]*$/.test(text)
+        ) {
+          const rect = range.getBoundingClientRect?.();
+          if (!rect) return;
+          const query = text.slice(1).toLowerCase();
+          setMenu({ panel: "slash", query, selection: s.clone(), rect });
+          setActive(0);
+        } else setMenu((m) => (m?.panel === "toolbar" || m?.panel === "slash" ? null : m));
+      }),
+    );
+    function click(e: MouseEvent) {
+      if (e.metaKey || e.ctrlKey || !(e.target instanceof Element)) return;
+      const link = e.target.closest("a");
+      if (!link) return;
+      editor.read(() => {
+        const node = $getNearestNodeFromDOMNode(link);
+        if (!$isLinkNode(node)) return;
+        e.preventDefault();
+        setMenu({
+          panel: "link",
+          key: node.getKey(),
+          url: node.getURL(),
+          rect: link.getBoundingClientRect(),
+        });
+      });
     }
-
-    // Get active formats
-    const activeFormats = new Set<TextFormatType>();
-    if (selection.hasFormat("bold")) activeFormats.add("bold");
-    if (selection.hasFormat("italic")) activeFormats.add("italic");
-    if (selection.hasFormat("strikethrough")) activeFormats.add("strikethrough");
-    if (selection.hasFormat("code")) activeFormats.add("code");
-    setFormats(activeFormats);
-
-    // Check if inside a link
-    const node = selection.anchor.getNode();
-    const parent = node.getParent();
-    setIsLink($isLinkNode(parent) || $isLinkNode(node));
-
-    // Check block type
-    const anchorNode = selection.anchor.getNode();
-    const topLevelElement =
-      anchorNode.getKey() === "root" ? anchorNode : anchorNode.getTopLevelElementOrThrow();
-    if ($isHeadingNode(topLevelElement)) {
-      setBlockType(topLevelElement.getTag());
-    } else if ($isListNode(topLevelElement)) {
-      setBlockType(topLevelElement.getListType());
-    } else {
-      // Check if parent is a list (cursor is in a list item)
-      const parentList = topLevelElement.getParent();
-      if (parentList && $isListNode(parentList)) {
-        setBlockType(parentList.getListType());
-      } else {
-        setBlockType(topLevelElement.getType());
-      }
+    function outside(e: Event) {
+      if (e.target instanceof Node && popup.current?.contains(e.target)) return;
+      close();
     }
-
-    // Position the toolbar
-    const nativeSelection = window.getSelection();
-    if (!nativeSelection || nativeSelection.rangeCount === 0) return;
-
-    const range = nativeSelection.getRangeAt(0);
-    const rect = range.getBoundingClientRect();
-
-    setAnchorPosition({
-      top: rect.top - 48,
-      left: rect.left + rect.width / 2,
-    });
-    setShow(true);
-  }, []);
+    root?.addEventListener("click", click);
+    document.addEventListener("pointerdown", outside, true);
+    window.addEventListener("scroll", outside, true);
+    window.addEventListener("resize", outside);
+    return () => {
+      off();
+      root?.removeEventListener("click", click);
+      document.removeEventListener("pointerdown", outside, true);
+      window.removeEventListener("scroll", outside, true);
+      window.removeEventListener("resize", outside);
+    };
+  }, [editor]);
 
   useLayoutEffect(() => {
-    if (!show) return;
+    const el = popup.current;
+    if (!el || !menu) return;
+    const { rect } = menu;
+    const above = rect.top - el.offsetHeight - 8;
+    const below = rect.bottom + 6;
+    const y =
+      panel === "block"
+        ? rect.top
+        : panel === "toolbar" && above > 6
+          ? above
+          : below + el.offsetHeight > innerHeight && above > 6
+            ? above
+            : below;
+    const x = rect.left + (panel === "toolbar" ? (rect.width - el.offsetWidth) / 2 : 0);
+    el.style.left = Math.max(6, Math.min(innerWidth - el.offsetWidth - 6, x)) + "px";
+    el.style.top = Math.max(6, Math.min(innerHeight - el.offsetHeight - 6, y)) + "px";
+  }, [menu, panel]);
 
-    const toolbar = toolbarRef.current;
-    if (!toolbar) return;
-
-    const { offsetWidth, offsetHeight } = toolbar;
-    const maxLeft = window.innerWidth - offsetWidth - VIEWPORT_MARGIN;
-    const maxTop = window.innerHeight - offsetHeight - VIEWPORT_MARGIN;
-    const nextPosition = {
-      top: clamp(anchorPosition.top, VIEWPORT_MARGIN, Math.max(VIEWPORT_MARGIN, maxTop)),
-      left: clamp(
-        anchorPosition.left - offsetWidth / 2,
-        VIEWPORT_MARGIN,
-        Math.max(VIEWPORT_MARGIN, maxLeft),
-      ),
-    };
-
-    setPosition((current) => {
-      if (current.top === nextPosition.top && current.left === nextPosition.left) {
-        return current;
-      }
-      return nextPosition;
-    });
-  }, [anchorPosition, show]);
-
-  useEffect(() => {
-    return editor.registerUpdateListener(({ editorState }) => {
-      editorState.read(() => {
-        updateToolbar();
-      });
-    });
-  }, [editor, updateToolbar]);
-
-  // Hide on scroll
-  useEffect(() => {
-    const hide = () => setShow(false);
-    const scrollParent = document.querySelector("[class*='overflow-y']");
-    scrollParent?.addEventListener("scroll", hide, { passive: true });
-    return () => scrollParent?.removeEventListener("scroll", hide);
-  }, []);
-
-  const toggleFormat = useCallback(
-    (format: TextFormatType) => {
-      editor.dispatchCommand(FORMAT_TEXT_COMMAND, format);
-    },
-    [editor],
-  );
-
-  const toggleLink = useCallback(() => {
-    editor.dispatchCommand(TOGGLE_LINK_COMMAND, isLink ? null : "https://");
-  }, [editor, isLink]);
-
-  const setHeading = useCallback(
-    (tag: "h1" | "h2" | "h3") => {
-      editor.update(() => {
-        const selection = $getSelection();
-        if ($isRangeSelection(selection)) {
-          if (blockType === tag) {
-            $setBlocksType(selection, () => $createParagraphNode());
-          } else {
-            $setBlocksType(selection, () => $createHeadingNode(tag));
-          }
-        }
-      });
-    },
-    [editor, blockType],
-  );
-
-  const setQuote = useCallback(() => {
+  function change(next: Panel) {
+    if (menu) setMenu({ ...menu, panel: next });
+  }
+  function run(fn: (s: RangeSelection) => void) {
+    const saved = menu?.selection;
+    if (!saved) return;
+    close();
     editor.update(() => {
-      const selection = $getSelection();
-      if ($isRangeSelection(selection)) {
-        if (blockType === "quote") {
-          $setBlocksType(selection, () => $createParagraphNode());
-        } else {
-          $setBlocksType(selection, () => $createQuoteNode());
-        }
-      }
+      const s = saved.clone();
+      $setSelection(s);
+      fn(s);
     });
-  }, [editor, blockType]);
+  }
+  function slash(id: string, rows = 3, cols = 3) {
+    if (id === "table" && panel !== "grid") {
+      change("grid");
+      return;
+    }
+    run((s) => {
+      const p = s.anchor.getNode().getParent();
+      if (!$isParagraphNode(p) || !p.getTextContent().startsWith("/")) return;
+      p.clear().selectStart();
+      if (id === "table") insertGrid(rows, cols);
+      else if (id === "date")
+        $getSelection()?.insertText(
+          new Date().toLocaleDateString(undefined, { dateStyle: "long" }),
+        );
+      else if (id === "note") $getSelection()?.insertText("[[");
+      else if (id === "divider") {
+        p.insertBefore($createHorizontalRuleNode());
+        p.selectStart();
+      } else if (id !== "attachment") turnInto(editor, id);
+    });
+    if (id === "attachment") actions.attach();
+  }
 
-  const toggleList = useCallback(
-    (type: "bullet" | "number" | "check") => {
-      if (blockType === type) {
-        editor.dispatchCommand(REMOVE_LIST_COMMAND, undefined);
-      } else if (type === "bullet") {
-        editor.dispatchCommand(INSERT_UNORDERED_LIST_COMMAND, undefined);
-      } else if (type === "number") {
-        editor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined);
-      } else {
-        editor.dispatchCommand(INSERT_CHECK_LIST_COMMAND, undefined);
+  useEffect(() => {
+    if (!menu || (panel === "slash" && !options.length)) return;
+    function key(e: KeyboardEvent) {
+      if (
+        e.isComposing ||
+        (e.target instanceof Node &&
+          !popup.current?.contains(e.target) &&
+          !editor.getRootElement()?.contains(e.target))
+      )
+        return;
+      if (
+        e.target instanceof Node &&
+        editor.getRootElement()?.contains(e.target) &&
+        panel !== "slash" &&
+        panel !== "toolbar" &&
+        e.key !== "Escape" &&
+        !(panel === "grid" && e.key === "Enter")
+      ) {
+        close();
+        return;
       }
-    },
-    [editor, blockType],
-  );
-
-  if (!show) return null;
-
-  const buttons: ToolbarButton[] = [
-    {
-      icon: <Bold size={14} />,
-      title: "Bold",
-      action: () => toggleFormat("bold"),
-      isActive: formats.has("bold"),
-    },
-    {
-      icon: <Italic size={14} />,
-      title: "Italic",
-      action: () => toggleFormat("italic"),
-      isActive: formats.has("italic"),
-    },
-    {
-      icon: <Strikethrough size={14} />,
-      title: "Strikethrough",
-      action: () => toggleFormat("strikethrough"),
-      isActive: formats.has("strikethrough"),
-    },
-    {
-      icon: <Code size={14} />,
-      title: "Code",
-      action: () => toggleFormat("code"),
-      isActive: formats.has("code"),
-    },
-    { icon: <Link size={14} />, title: "Link", action: toggleLink, isActive: isLink },
-    {
-      icon: <Heading1 size={14} />,
-      title: "Heading 1",
-      action: () => setHeading("h1"),
-      isActive: blockType === "h1",
-    },
-    {
-      icon: <Heading2 size={14} />,
-      title: "Heading 2",
-      action: () => setHeading("h2"),
-      isActive: blockType === "h2",
-    },
-    {
-      icon: <Heading3 size={14} />,
-      title: "Heading 3",
-      action: () => setHeading("h3"),
-      isActive: blockType === "h3",
-    },
-    {
-      icon: <Quote size={14} />,
-      title: "Quote",
-      action: setQuote,
-      isActive: blockType === "quote",
-    },
-    {
-      icon: <List size={14} />,
-      title: "Bullet list",
-      action: () => toggleList("bullet"),
-      isActive: blockType === "bullet",
-    },
-    {
-      icon: <ListOrdered size={14} />,
-      title: "Numbered list",
-      action: () => toggleList("number"),
-      isActive: blockType === "number",
-    },
-    {
-      icon: <ListChecks size={14} />,
-      title: "Task list",
-      action: () => toggleList("check"),
-      isActive: blockType === "check",
-    },
-  ];
-
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+        if (panel === "edit" || panel === "move") editor.focus();
+        return;
+      }
+      if (panel === "grid" && e.key === "Enter" && !popup.current?.contains(e.target as Node)) {
+        e.preventDefault();
+        e.stopPropagation();
+        slash("table");
+        return;
+      }
+      if (
+        panel !== "slash" ||
+        !options.length ||
+        !["ArrowDown", "ArrowUp", "Enter", "Tab"].includes(e.key)
+      )
+        return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Enter" || e.key === "Tab") slash(options[active]?.[0] ?? options[0][0]);
+      else {
+        const i = (active + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
+        setActive(i);
+        popup.current?.querySelectorAll("button")[i]?.scrollIntoView({ block: "nearest" });
+      }
+    }
+    document.addEventListener("keydown", key, true);
+    return () => document.removeEventListener("keydown", key, true);
+  });
+  function blockJSON() {
+    return editor.read(() => {
+      const node = $getNodeByKey(menu?.key ?? "");
+      return node
+        ? editor.getEditorState().toJSON().root.children[node.getIndexWithinParent()]
+        : null;
+    });
+  }
+  function move(id: string) {
+    const json = blockJSON();
+    close();
+    if (json && menu?.key) void transfer(markdownFromNodes([json]), menu.key, id);
+  }
+  function selected(extract: boolean) {
+    let md: string | null = null;
+    // Lexical's clipboard serializer clones nodes and needs a writable context.
+    editor.update(
+      () => {
+        md = getSelectedMarkdown(editor);
+      },
+      { discrete: true },
+    );
+    close();
+    if (!md || !menu?.selection) return;
+    if (extract) void transfer(md, menu.selection);
+    else copy(md);
+  }
+  function unlink() {
+    if (!menu?.key) return;
+    editor.update(() => {
+      const link = $getNodeByKey(menu.key!);
+      if (!$isLinkNode(link)) return;
+      link.select(0, link.getChildrenSize());
+      $toggleLink(null);
+      close();
+    });
+  }
   return (
-    <Toolbar.Root
-      ref={toolbarRef}
-      className="fixed z-30 flex max-w-[calc(100vw-1rem)] items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-surface px-1 py-0.5 shadow-lg animate-[fade-in_0.1s_ease-out]"
-      style={{
-        top: `${position.top}px`,
-        left: `${position.left}px`,
-      }}
-      onMouseDown={(e) => e.preventDefault()}
-    >
-      {buttons.map((btn, i) => (
-        <span key={btn.title} className="contents">
-          {(i === 5 || i === 9) && <Toolbar.Separator className="mx-0.5 h-4 w-px bg-border" />}
-          <Tooltip label={btn.title}>
-            <Toolbar.Button
-              onClick={btn.action}
-              aria-label={btn.title}
-              aria-pressed={btn.isActive}
-              className={cx(
-                "flex size-7 items-center justify-center rounded-md transition-colors",
-                btn.isActive
-                  ? "text-accent bg-accent/10"
-                  : "text-text-secondary hover:bg-surface-hover hover:text-text",
-              )}
-            >
-              {btn.icon}
-            </Toolbar.Button>
-          </Tooltip>
-        </span>
-      ))}
-    </Toolbar.Root>
+    <>
+      <TableTools />
+      <BlockHandle
+        open={(key, rect) => {
+          const type = editor.read(() => $getNodeByKey(key)?.getType());
+          setMenu({ panel: "block", key, rect, type });
+        }}
+      />
+      {menu &&
+        (panel !== "slash" || options.length > 0) &&
+        createPortal(
+          <div
+            role="toolbar"
+            aria-label="Editor actions"
+            ref={popup}
+            className={"ink-menu " + (panel === "toolbar" ? "ink-toolbar" : "")}
+            onMouseDown={(e) => {
+              if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
+            }}
+          >
+            {panel === "toolbar" && (
+              <>
+                <button title="Turn into" onClick={() => change("types")}>
+                  {blocks.find(([id]) => id === menu.type)?.[1] ?? "Text"}
+                  <ChevronDown size={12} />
+                </button>
+                {marks.map(([format, Icon]) => (
+                  <Tooltip key={format} label={format[0].toUpperCase() + format.slice(1)}>
+                    <button
+                      aria-pressed={menu.selection?.hasFormat(format)}
+                      aria-label={format[0].toUpperCase() + format.slice(1)}
+                      onClick={() => editor.dispatchCommand(FORMAT_TEXT_COMMAND, format)}
+                    >
+                      <Icon size={15} />
+                    </button>
+                  </Tooltip>
+                ))}
+                <button title="Link" aria-pressed={!!menu.url} onClick={() => change("edit")}>
+                  <Link size={15} />
+                </button>
+                <button title="More actions" onClick={() => change("more")}>
+                  <Ellipsis size={16} />
+                </button>
+              </>
+            )}
+            {(panel === "types" || panel === "slash") &&
+              (panel === "types" ? blocks : options).map(([id, label, hint], i) => (
+                <button
+                  key={id}
+                  data-active={panel === "slash" ? active === i : id === menu.type}
+                  onMouseMove={() => setActive(i)}
+                  onClick={() => (panel === "slash" ? slash(id) : run(() => turnInto(editor, id)))}
+                >
+                  {label}
+                  <kbd>{hint}</kbd>
+                </button>
+              ))}
+            {panel === "more" && (
+              <>
+                <button onClick={() => selected(false)}>Copy as Markdown</button>
+                <button onClick={() => change("edit")}>Link to note</button>
+                <button onClick={() => selected(true)}>Extract selection to new note</button>
+                <button
+                  onClick={() =>
+                    run((s) => {
+                      for (const n of s.extract()) if ($isTextNode(n)) n.setFormat(0).setStyle("");
+                      s.format = 0;
+                    })
+                  }
+                >
+                  Clear formatting
+                </button>
+              </>
+            )}
+            {panel === "link" && menu.url && (
+              <>
+                {safeLink(menu.url) && (
+                  <a
+                    className="block max-w-64 truncate px-2 py-1 text-accent"
+                    href={menu.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {menu.url}
+                  </a>
+                )}
+                <button
+                  onClick={() => {
+                    copy(menu.url!);
+                    close();
+                  }}
+                >
+                  Copy link
+                </button>
+                <button onClick={() => change("edit")}>Edit link</button>
+                <button onClick={() => unlink()}>Unlink</button>
+              </>
+            )}
+            {panel === "edit" && (
+              <NotePicker
+                linkKey={menu.key}
+                selection={menu.selection}
+                url={menu.url}
+                close={close}
+              />
+            )}
+            {panel === "move" && <NotePicker move={move} close={close} />}
+            {panel === "grid" && <GridPicker choose={(r, c) => slash("table", r, c)} />}
+            {panel === "block" && (
+              <>
+                {menu.type !== "table" && menu.type !== "horizontalrule" && (
+                  <button
+                    onClick={() =>
+                      editor.update(() => {
+                        const n = $getNodeByKey(menu.key!);
+                        if (!$isElementNode(n) || n.getType() === "table") return;
+                        const s = n.select(0, n.getChildrenSize());
+                        setMenu({
+                          ...menu,
+                          panel: "types",
+                          selection: s.clone(),
+                          type: blockType(),
+                        });
+                      })
+                    }
+                  >
+                    Turn into
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    const json = blockJSON();
+                    if (json)
+                      editor.update(() =>
+                        $getNodeByKey(menu.key!)?.insertAfter($parseSerializedNode(json)),
+                      );
+                    close();
+                  }}
+                >
+                  Duplicate
+                </button>
+                <button onClick={() => change("move")}>Move to note</button>
+                <button
+                  onClick={() => {
+                    const json = blockJSON();
+                    if (json) copy(markdownFromNodes([json]));
+                    close();
+                  }}
+                >
+                  Copy as Markdown
+                </button>
+                <button
+                  onClick={() => {
+                    editor.update(() => {
+                      const n = $getNodeByKey(menu.key!);
+                      if ($getRoot().getChildrenSize() === 1)
+                        n?.replace($createParagraphNode()).selectStart();
+                      else n?.remove();
+                    });
+                    close();
+                  }}
+                >
+                  Delete
+                </button>
+              </>
+            )}
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }

@@ -1,7 +1,7 @@
 import type { KnipConfig } from "knip";
 
 const config: KnipConfig = {
-  entry: ["src/**/*.test.{ts,tsx}", "scripts/*.mjs", "*.config.ts"],
+  entry: ["src/client/router.tsx", "src/**/*.test.{ts,tsx}", "scripts/*.mjs", "*.config.ts"],
   project: ["src/**/*.{ts,tsx}", "scripts/*.mjs", "*.config.ts"],
   ignoreIssues: {
     "src/client/routes/**/*.{ts,tsx}": ["exports"],

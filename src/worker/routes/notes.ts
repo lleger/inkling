@@ -1,7 +1,11 @@
-import { Hono } from "hono";
-import { z } from "zod";
-import { zValidator } from "@hono/zod-validator";
-import type { Env } from "../types";
+import { type ApiRequest, parseJson } from "../http";
+import {
+  createNoteSchema,
+  noteBodySchema,
+  noteOpsBodySchema,
+  pinSchema,
+  folderSchema,
+} from "../../shared/payloads";
 import {
   listNotes,
   getNote,
@@ -22,179 +26,146 @@ import {
   applyNoteOps,
 } from "../db/queries";
 
-type AuthVars = { userId: string; userEmail: string };
+export async function listUserNotes({ request, context: { env, userId } }: ApiRequest) {
+  const q = new URL(request.url).searchParams.get("q") ?? undefined;
+  const notes = await listNotes(env.DB, userId, q);
+  return Response.json({ notes });
+}
 
-export const notesRoutes = new Hono<{ Bindings: Env; Variables: AuthVars }>();
+export async function createUserNote({ request, context: { env, userId } }: ApiRequest) {
+  const body = await parseJson(request, createNoteSchema);
+  if (body instanceof Response) return body;
 
-const noteBodySchema = z.object({
-  title: z.string().optional(),
-  content: z.string().optional(),
-});
+  const note = await createNote(env.DB, userId, body.title, body.content, body.folder);
+  return Response.json({ note }, { status: 201 });
+}
 
-const markdownOpSchema = z.object({
-  start: z.number().int().nonnegative(),
-  deleteCount: z.number().int().nonnegative(),
-  insert: z.string(),
-});
+export async function listTrash({ context: { env, userId } }: ApiRequest) {
+  await purgeOldDeletedNotes(env.DB, userId);
+  const notes = await listDeletedNotes(env.DB, userId);
+  return Response.json({ notes });
+}
 
-const noteOpsBodySchema = z.object({
-  clientId: z.string().min(1).max(160),
-  clientSeq: z.number().int().nonnegative(),
-  baseRevision: z.number().int().nonnegative(),
-  ops: z.array(markdownOpSchema).min(1).max(100),
-});
+export async function readNote({ context: { env, userId }, params }: ApiRequest<"id">) {
+  const note = await getNote(env.DB, userId, params.id);
+  if (!note) return Response.json({ error: "Not found" }, { status: 404 });
+  return Response.json({ note });
+}
 
-const pinSchema = z.object({
-  pinned: z.boolean(),
-});
+export async function editNote({ request, context: { env, userId }, params }: ApiRequest<"id">) {
+  const body = await parseJson(request, noteBodySchema);
+  if (body instanceof Response) return body;
 
-const folderSchema = z.object({
-  folder: z.string().nullable(),
-});
-
-notesRoutes.get("/", async (c) => {
-  const q = c.req.query("q");
-  const notes = await listNotes(c.env.DB, c.get("userId"), q);
-  return c.json({ notes });
-});
-
-notesRoutes.post(
-  "/",
-  zValidator("json", noteBodySchema.extend({ folder: z.string().optional() })),
-  async (c) => {
-    const body = c.req.valid("json");
-    const note = await createNote(c.env.DB, c.get("userId"), body.title, body.content, body.folder);
-    return c.json({ note }, 201);
-  },
-);
-
-// Trash list — must be before /:id to avoid matching "trash" as an id
-notesRoutes.get("/trash/list", async (c) => {
-  await purgeOldDeletedNotes(c.env.DB, c.get("userId"));
-  const notes = await listDeletedNotes(c.env.DB, c.get("userId"));
-  return c.json({ notes });
-});
-
-notesRoutes.get("/:id", async (c) => {
-  const note = await getNote(c.env.DB, c.get("userId"), c.req.param("id"));
-  if (!note) return c.json({ error: "Not found" }, 404);
-  return c.json({ note });
-});
-
-notesRoutes.put("/:id", zValidator("json", noteBodySchema), async (c) => {
-  const body = c.req.valid("json");
-  const note = await updateNote(c.env.DB, c.get("userId"), c.req.param("id"), body);
-  if (!note) return c.json({ error: "Not found" }, 404);
+  const note = await updateNote(env.DB, userId, params.id, body);
+  if (!note) return Response.json({ error: "Not found" }, { status: 404 });
   if (body.content !== undefined) {
-    const removed = await deleteUnreferencedAttachments(
-      c.env.DB,
-      c.get("userId"),
-      c.req.param("id"),
-      body.content,
-    );
-    await Promise.all(removed.map((record) => c.env.ATTACHMENTS.delete(record.objectKey)));
+    const removed = await deleteUnreferencedAttachments(env.DB, userId, params.id, body.content);
+    await Promise.all(removed.map((record) => env.ATTACHMENTS.delete(record.objectKey)));
   }
-  return c.json({ note });
-});
+  return Response.json({ note });
+}
 
-notesRoutes.post("/:id/ops", zValidator("json", noteOpsBodySchema), async (c) => {
-  const body = c.req.valid("json");
+export async function submitNoteOps({
+  request,
+  context: { env, userId },
+  params,
+}: ApiRequest<"id">) {
+  const body = await parseJson(request, noteOpsBodySchema);
+  if (body instanceof Response) return body;
+
   let result: Awaited<ReturnType<typeof applyNoteOps>>;
   try {
-    result = await applyNoteOps(c.env.DB, c.get("userId"), c.req.param("id"), body);
+    result = await applyNoteOps(env.DB, userId, params.id, body);
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("Invalid markdown op")) {
-      return c.json({ error: error.message }, 400);
+      return Response.json({ error: error.message }, { status: 400 });
     }
     throw error;
   }
-  if (!result.ok && result.reason === "not_found") return c.json({ error: "Not found" }, 404);
+  if (!result.ok && result.reason === "not_found")
+    return Response.json({ error: "Not found" }, { status: 404 });
   if (!result.ok && result.reason === "conflict") {
-    return c.json({ error: "Conflict", note: result.note, ops: result.ops }, 409);
+    return Response.json(
+      { error: "Conflict", note: result.note, ops: result.ops },
+      { status: 409 },
+    );
   }
 
   const removed = await deleteUnreferencedAttachments(
-    c.env.DB,
-    c.get("userId"),
-    c.req.param("id"),
+    env.DB,
+    userId,
+    params.id,
     result.note.content,
   );
-  await Promise.all(removed.map((record) => c.env.ATTACHMENTS.delete(record.objectKey)));
-  return c.json({ note: result.note, applied: result.applied });
-});
+  await Promise.all(removed.map((record) => env.ATTACHMENTS.delete(record.objectKey)));
+  return Response.json({ note: result.note, applied: result.applied });
+}
 
-notesRoutes.delete("/:id", async (c) => {
-  const deleted = await deleteNote(c.env.DB, c.get("userId"), c.req.param("id"));
-  if (!deleted) return c.json({ error: "Not found" }, 404);
-  return c.json({ success: true });
-});
+export async function trashNote({ context: { env, userId }, params }: ApiRequest<"id">) {
+  const deleted = await deleteNote(env.DB, userId, params.id);
+  if (!deleted) return Response.json({ error: "Not found" }, { status: 404 });
+  return Response.json({ success: true });
+}
 
-notesRoutes.put("/:id/pin", zValidator("json", pinSchema), async (c) => {
-  const { pinned } = c.req.valid("json");
-  const note = await togglePinNote(c.env.DB, c.get("userId"), c.req.param("id"), pinned);
-  if (!note) return c.json({ error: "Not found" }, 404);
-  return c.json({ note });
-});
+export async function pinNote({ request, context: { env, userId }, params }: ApiRequest<"id">) {
+  const body = await parseJson(request, pinSchema);
+  if (body instanceof Response) return body;
+  const { pinned } = body;
+  const note = await togglePinNote(env.DB, userId, params.id, pinned);
+  if (!note) return Response.json({ error: "Not found" }, { status: 404 });
+  return Response.json({ note });
+}
 
-notesRoutes.put("/:id/folder", zValidator("json", folderSchema), async (c) => {
-  const { folder } = c.req.valid("json");
-  const note = await moveToFolder(c.env.DB, c.get("userId"), c.req.param("id"), folder);
-  if (!note) return c.json({ error: "Not found" }, 404);
-  return c.json({ note });
-});
+export async function moveNote({ request, context: { env, userId }, params }: ApiRequest<"id">) {
+  const body = await parseJson(request, folderSchema);
+  if (body instanceof Response) return body;
+  const { folder } = body;
+  const note = await moveToFolder(env.DB, userId, params.id, folder);
+  if (!note) return Response.json({ error: "Not found" }, { status: 404 });
+  return Response.json({ note });
+}
 
-notesRoutes.post("/:id/restore", async (c) => {
-  const restored = await restoreNote(c.env.DB, c.get("userId"), c.req.param("id"));
-  if (!restored) return c.json({ error: "Not found" }, 404);
-  return c.json({ success: true });
-});
+export async function restoreUserNote({ context: { env, userId }, params }: ApiRequest<"id">) {
+  const restored = await restoreNote(env.DB, userId, params.id);
+  if (!restored) return Response.json({ error: "Not found" }, { status: 404 });
+  return Response.json({ success: true });
+}
 
-notesRoutes.delete("/:id/permanent", async (c) => {
-  const attachments = await listAttachmentRecordsForNote(
-    c.env.DB,
-    c.get("userId"),
-    c.req.param("id"),
-  );
-  const deleted = await permanentlyDeleteNote(c.env.DB, c.get("userId"), c.req.param("id"));
-  if (!deleted) return c.json({ error: "Not found" }, 404);
-  await Promise.all(attachments.map((record) => c.env.ATTACHMENTS.delete(record.objectKey)));
-  return c.json({ success: true });
-});
+export async function removeNote({ context: { env, userId }, params }: ApiRequest<"id">) {
+  const attachments = await listAttachmentRecordsForNote(env.DB, userId, params.id);
+  const deleted = await permanentlyDeleteNote(env.DB, userId, params.id);
+  if (!deleted) return Response.json({ error: "Not found" }, { status: 404 });
+  await Promise.all(attachments.map((record) => env.ATTACHMENTS.delete(record.objectKey)));
+  return Response.json({ success: true });
+}
 
 // Version history
-notesRoutes.get("/:id/versions", async (c) => {
-  const versions = await listNoteVersions(c.env.DB, c.get("userId"), c.req.param("id"));
-  return c.json({ versions });
-});
+export async function listVersions({ context: { env, userId }, params }: ApiRequest<"id">) {
+  const versions = await listNoteVersions(env.DB, userId, params.id);
+  return Response.json({ versions });
+}
 
 // Backlinks: notes that wiki-link to this one (excludes self + trashed).
-notesRoutes.get("/:id/backlinks", async (c) => {
-  const backlinks = await listBacklinks(c.env.DB, c.get("userId"), c.req.param("id"));
-  return c.json({ backlinks });
-});
+export async function getBacklinks({ context: { env, userId }, params }: ApiRequest<"id">) {
+  const backlinks = await listBacklinks(env.DB, userId, params.id);
+  return Response.json({ backlinks });
+}
 
-notesRoutes.get("/:id/versions/:vid", async (c) => {
-  const version = await getNoteVersion(
-    c.env.DB,
-    c.get("userId"),
-    c.req.param("id"),
-    c.req.param("vid"),
-  );
-  if (!version) return c.json({ error: "Not found" }, 404);
-  return c.json({ version });
-});
+export async function readVersion({ context: { env, userId }, params }: ApiRequest<"id" | "vid">) {
+  const version = await getNoteVersion(env.DB, userId, params.id, params.vid);
+  if (!version) return Response.json({ error: "Not found" }, { status: 404 });
+  return Response.json({ version });
+}
 
-notesRoutes.post("/:id/versions/:vid/restore", async (c) => {
-  const version = await getNoteVersion(
-    c.env.DB,
-    c.get("userId"),
-    c.req.param("id"),
-    c.req.param("vid"),
-  );
-  if (!version) return c.json({ error: "Version not found" }, 404);
-  const note = await updateNote(c.env.DB, c.get("userId"), c.req.param("id"), {
+export async function restoreVersion({
+  context: { env, userId },
+  params,
+}: ApiRequest<"id" | "vid">) {
+  const version = await getNoteVersion(env.DB, userId, params.id, params.vid);
+  if (!version) return Response.json({ error: "Version not found" }, { status: 404 });
+  const note = await updateNote(env.DB, userId, params.id, {
     content: version.content,
   });
-  if (!note) return c.json({ error: "Note not found" }, 404);
-  return c.json({ note });
-});
+  if (!note) return Response.json({ error: "Note not found" }, { status: 404 });
+  return Response.json({ note });
+}

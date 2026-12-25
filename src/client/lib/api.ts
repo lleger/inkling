@@ -1,4 +1,13 @@
 import type {
+  CreateNoteInput,
+  NoteBodyInput,
+  NoteOpsBodyInput,
+  FolderIconInput,
+  UploadUrlInput,
+  PinInput,
+  FolderInput,
+} from "../../shared/payloads";
+import type {
   Note,
   NoteMeta,
   DeletedNoteMeta,
@@ -38,11 +47,7 @@ export async function fetchNote(id: string): Promise<Note> {
   return data.note;
 }
 
-export async function createNote(options?: {
-  title?: string;
-  content?: string;
-  folder?: string;
-}): Promise<Note> {
+export async function createNote(options?: CreateNoteInput): Promise<Note> {
   const data = await request<{ note: Note }>("/api/notes", {
     method: "POST",
     body: JSON.stringify(options || {}),
@@ -50,10 +55,7 @@ export async function createNote(options?: {
   return data.note;
 }
 
-export async function updateNote(
-  id: string,
-  updates: { title?: string; content?: string },
-): Promise<Note> {
+export async function updateNote(id: string, updates: NoteBodyInput): Promise<Note> {
   const data = await request<{ note: Note }>(`/api/notes/${id}`, {
     method: "PUT",
     body: JSON.stringify(updates),
@@ -84,7 +86,7 @@ export class NoteOpsConflictError extends Error {
 
 export async function applyNoteOps(
   id: string,
-  body: { clientId: string; clientSeq: number; baseRevision: number; ops: MarkdownOp[] },
+  body: NoteOpsBodyInput,
 ): Promise<{ note: Note; applied: number }> {
   const res = await fetch(`/api/notes/${id}/ops`, {
     method: "POST",
@@ -108,7 +110,7 @@ export async function deleteNote(id: string): Promise<void> {
 export async function pinNote(id: string, pinned: boolean): Promise<NoteMeta> {
   const data = await request<{ note: NoteMeta }>(`/api/notes/${id}/pin`, {
     method: "PUT",
-    body: JSON.stringify({ pinned }),
+    body: JSON.stringify({ pinned } satisfies PinInput),
   });
   return data.note;
 }
@@ -129,7 +131,7 @@ export async function permanentlyDeleteNote(id: string): Promise<void> {
 export async function moveNoteToFolder(id: string, folder: string | null): Promise<NoteMeta> {
   const data = await request<{ note: NoteMeta }>(`/api/notes/${id}/folder`, {
     method: "PUT",
-    body: JSON.stringify({ folder }),
+    body: JSON.stringify({ folder } satisfies FolderInput),
   });
   return data.note;
 }
@@ -194,7 +196,7 @@ export async function saveFolderIcon(
       path,
       icon_type: icon?.icon_type ?? null,
       icon_value: icon?.icon_value ?? null,
-    }),
+    } satisfies FolderIconInput),
   });
 }
 
@@ -214,7 +216,7 @@ export async function uploadAttachment(noteId: string, file: File): Promise<Atta
       filename: file.name || "attachment",
       contentType: file.type || "application/octet-stream",
       size: file.size,
-    }),
+    } satisfies UploadUrlInput),
   });
 
   const upload = await fetch(init.uploadUrl, {

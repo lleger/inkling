@@ -1,9 +1,4 @@
-import { Hono } from "hono";
-import type { Env } from "../types";
-
-type AuthVars = { userId: string; userEmail: string };
-
-export const ogRoutes = new Hono<{ Bindings: Env; Variables: AuthVars }>();
+import { type ApiRequest } from "../http";
 
 const FETCH_TIMEOUT_MS = 5_000;
 const MAX_RESPONSE_BYTES = 1_048_576; // 1 MB
@@ -19,13 +14,13 @@ type OgPreview = {
   favicon: string | null;
 };
 
-ogRoutes.get("/", async (c) => {
-  const raw = c.req.query("url");
-  const refresh = c.req.query("refresh") === "1";
-  if (!raw) return c.json({ error: "missing url" }, 400);
+export async function getPreview({ request }: ApiRequest) {
+  const raw = new URL(request.url).searchParams.get("url") ?? undefined;
+  const refresh = new URL(request.url).searchParams.get("refresh") === "1";
+  if (!raw) return Response.json({ error: "missing url" }, { status: 400 });
 
   const url = validateUrl(raw);
-  if (!url) return c.json({ error: "invalid or disallowed url" }, 400);
+  if (!url) return Response.json({ error: "invalid or disallowed url" }, { status: 400 });
 
   // Cache key is a synthetic request URL keyed by the target. Keeps the
   // entry per-target regardless of which user asked.
@@ -40,12 +35,12 @@ ogRoutes.get("/", async (c) => {
   let res: Response;
   try {
     res = await fetchTarget(url);
-  } catch (e) {
-    console.error("[og] fetchTarget threw:", e);
-    return c.json({ error: "fetch failed" }, 502);
+  } catch {
+    console.error({ message: "inkling.og.failed" });
+    return Response.json({ error: "fetch failed" }, { status: 502 });
   }
 
-  if (!res.ok) return c.json({ error: `upstream ${res.status}` }, 502);
+  if (!res.ok) return Response.json({ error: `upstream ${res.status}` }, { status: 502 });
 
   const ct = res.headers.get("content-type") ?? "";
   if (!ct.includes("text/html") && !ct.includes("application/xhtml")) {
@@ -84,7 +79,7 @@ ogRoutes.get("/", async (c) => {
   });
   await cache.put(cacheKey, out.clone());
   return out;
-});
+}
 
 /**
  * Reject anything that could turn this endpoint into an SSRF probe:

@@ -48,7 +48,7 @@ export function RichTextEnhancements({
       <MarkdownPastePlugin />
       <TablePlugin />
       <HorizontalRulePlugin />
-      {smartTypography && <SmartTypographyPlugin />}
+      <SmartTypographyPlugin enabled={smartTypography} />
       <TagZonePlugin />
       <ChecklistHitZonePlugin />
       <ChecklistShortcutPlugin />

@@ -2,10 +2,10 @@
 
 ## Architecture
 
-React 19 + TanStack Router + TanStack Query frontend, Hono API on Cloudflare Workers with D1 (SQLite).
+TanStack Start (SPA mode) + React 19 + TanStack Router + TanStack Query frontend, Start server routes on Cloudflare Workers with D1 (SQLite).
 
 - **Routes**: `src/client/routes/` — file-based, generated route tree at `src/client/routeTree.gen.ts`
-  - `__root.tsx` — outermost suspense boundary
+  - `__root.tsx` — document shell and outermost suspense boundary
   - `_app.tsx` — main shell layout (sidebar, modals, command palette, toast)
   - `_app.index.tsx` — `/` (home)
   - `_app.notes.$id.tsx` — `/notes/:id` (editor)
@@ -17,9 +17,9 @@ React 19 + TanStack Router + TanStack Query frontend, Hono API on Cloudflare Wor
 - **Hooks**: `src/client/hooks/` — `useNotes`, `useUser`, `useSettings`, `useTheme`. Built on TanStack Query.
 - **Queries**: `src/client/lib/queries.ts` — central query keys and `queryOptions` factories
 - **UI Context**: `src/client/context/UIContext.tsx` — ephemeral UI state shared across routes (sidebar/focus/palette/settings/folder/meta panel toggles, toast)
-- **Backend**: `src/worker/` — Hono API + Drizzle ORM, auth middleware
-  - `src/worker/routes/` — authenticated Hono routes for notes, folders, settings, user, and OG previews
-  - `src/worker/middleware/auth.ts` — better-auth session middleware for `/api/*`
+- **Backend**: `src/worker/` — Cloudflare bindings, session middleware, Drizzle ORM and API handlers
+  - `src/worker/routes/` — handlers for notes, folders, settings, attachments, security and OG previews
+  - `src/worker/middleware/resolve-session.ts` — Better Auth session lookup for protected routes
   - `src/worker/db/schema.ts` — Drizzle table definitions (notes, versions, settings, folder metadata, note refs, better-auth tables)
   - `src/worker/db/queries.ts` — query functions, all Drizzle
   - `src/worker/db/client.ts` — `makeDb(env.DB)` builds a Drizzle client per request
@@ -27,6 +27,7 @@ React 19 + TanStack Router + TanStack Query frontend, Hono API on Cloudflare Wor
   - `src/worker/db/migrate-*.sql` — historical SQL migrations applied by hand
   - `src/worker/db/migrations/` — active Wrangler D1 migrations. New schema changes go in `schema.ts` then `pnpm run db:generate` produces a migration here.
 - **Shared types**: `src/shared/types.ts`
+- **Payloads**: `src/shared/payloads.ts` — shared Zod schemas. Use `parseJson` from `src/worker/http.ts` in HTTP handlers and import inferred types in the client.
 - **Pure lib**: `src/client/lib/` — framework-agnostic utilities
 
 ### Dev Setup

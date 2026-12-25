@@ -1,7 +1,5 @@
-import { Hono } from "hono";
-import { z } from "zod";
-import { zValidator } from "@hono/zod-validator";
-import type { Env } from "../types";
+import { type ApiRequest, parseJson } from "../http";
+import { MAX_ATTACHMENT_BYTES, uploadUrlSchema } from "../../shared/payloads";
 import {
   createAttachment,
   deleteAttachmentRecord,
@@ -11,18 +9,7 @@ import {
   updateNote,
 } from "../db/queries";
 
-type AuthVars = { userId: string; userEmail: string };
-
-export const attachmentsRoutes = new Hono<{ Bindings: Env; Variables: AuthVars }>();
-
-const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
 const UPLOAD_TOKEN_TTL_MS = 10 * 60 * 1000;
-
-const uploadUrlSchema = z.object({
-  filename: z.string().trim().min(1).max(240),
-  contentType: z.string().trim().min(1).max(160).optional(),
-  size: z.number().int().min(1).max(MAX_ATTACHMENT_BYTES),
-});
 
 interface UploadTokenPayload {
   id: string;
@@ -35,24 +22,29 @@ interface UploadTokenPayload {
   exp: number;
 }
 
-attachmentsRoutes.get("/notes/:id", async (c) => {
-  const note = await getNote(c.env.DB, c.get("userId"), c.req.param("id"));
-  if (!note) return c.json({ error: "Not found" }, 404);
-  const attachments = await listAttachments(c.env.DB, c.get("userId"), note.id);
-  return c.json({ attachments });
-});
+export async function getAttachments({ context: { env, userId }, params }: ApiRequest<"id">) {
+  const note = await getNote(env.DB, userId, params.id);
+  if (!note) return Response.json({ error: "Not found" }, { status: 404 });
+  const attachments = await listAttachments(env.DB, userId, note.id);
+  return Response.json({ attachments });
+}
 
-attachmentsRoutes.post("/notes/:id/upload-url", zValidator("json", uploadUrlSchema), async (c) => {
-  const note = await getNote(c.env.DB, c.get("userId"), c.req.param("id"));
-  if (!note) return c.json({ error: "Not found" }, 404);
+export async function prepareUpload({
+  request,
+  context: { env, userId },
+  params,
+}: ApiRequest<"id">) {
+  const body = await parseJson(request, uploadUrlSchema);
+  if (body instanceof Response) return body;
+  const note = await getNote(env.DB, userId, params.id);
+  if (!note) return Response.json({ error: "Not found" }, { status: 404 });
 
-  const body = c.req.valid("json");
   const id = crypto.randomUUID().replace(/-/g, "");
   const contentType = body.contentType || "application/octet-stream";
-  const objectKey = `users/${c.get("userId")}/notes/${note.id}/${id}`;
+  const objectKey = `users/${userId}/notes/${note.id}/${id}`;
   const payload: UploadTokenPayload = {
     id,
-    userId: c.get("userId"),
+    userId,
     noteId: note.id,
     objectKey,
     filename: body.filename,
@@ -60,9 +52,9 @@ attachmentsRoutes.post("/notes/:id/upload-url", zValidator("json", uploadUrlSche
     size: body.size,
     exp: Date.now() + UPLOAD_TOKEN_TTL_MS,
   };
-  const token = await signUploadToken(payload, c.env.BETTER_AUTH_SECRET || "");
+  const token = await signUploadToken(payload, env.BETTER_AUTH_SECRET || "");
 
-  return c.json({
+  return Response.json({
     attachment: {
       id,
       note_id: note.id,
@@ -72,24 +64,35 @@ attachmentsRoutes.post("/notes/:id/upload-url", zValidator("json", uploadUrlSche
       created_at: new Date().toISOString(),
       url: `/api/attachments/${id}/content`,
     },
-    uploadUrl: `/api/attachments/uploads/${token}`,
+    uploadUrl: `/api/attachments/uploads/signed?token=${encodeURIComponent(token)}`,
     method: "PUT",
     expiresAt: new Date(payload.exp).toISOString(),
   });
-});
+}
 
-attachmentsRoutes.put("/uploads/:token", async (c) => {
-  const payload = await verifyUploadToken(c.req.param("token"), c.env.BETTER_AUTH_SECRET || "");
-  if (!payload || payload.exp < Date.now()) return c.json({ error: "Upload URL expired" }, 401);
-  if (payload.userId !== c.get("userId")) return c.json({ error: "Forbidden" }, 403);
+export async function uploadAttachment({
+  request,
+  context: { env, userId },
+  params,
+}: ApiRequest<"token">) {
+  const payload = await verifyUploadToken(
+    params.token === "signed"
+      ? (new URL(request.url).searchParams.get("token") ?? "")
+      : params.token,
+    env.BETTER_AUTH_SECRET || "",
+  );
+  if (!payload || payload.exp < Date.now())
+    return Response.json({ error: "Upload URL expired" }, { status: 401 });
+  if (payload.userId !== userId) return Response.json({ error: "Forbidden" }, { status: 403 });
 
-  const length = Number(c.req.header("content-length") || "0");
+  const length = Number(request.headers.get("content-length") || "0");
   if (!Number.isFinite(length) || length !== payload.size) {
-    return c.json({ error: "Invalid upload size" }, 400);
+    return Response.json({ error: "Invalid upload size" }, { status: 400 });
   }
-  if (length > MAX_ATTACHMENT_BYTES) return c.json({ error: "File too large" }, 413);
+  if (length > MAX_ATTACHMENT_BYTES)
+    return Response.json({ error: "File too large" }, { status: 413 });
 
-  await c.env.ATTACHMENTS.put(payload.objectKey, c.req.raw.body, {
+  await env.ATTACHMENTS.put(payload.objectKey, request.body, {
     httpMetadata: {
       contentType: payload.contentType,
       contentDisposition: contentDisposition(payload.filename, isPreviewable(payload.contentType)),
@@ -101,15 +104,15 @@ attachmentsRoutes.put("/uploads/:token", async (c) => {
     },
   });
 
-  const attachment = await createAttachment(c.env.DB, payload.userId, payload.noteId, payload);
-  return c.json({ attachment }, 201);
-});
+  const attachment = await createAttachment(env.DB, payload.userId, payload.noteId, payload);
+  return Response.json({ attachment }, { status: 201 });
+}
 
-attachmentsRoutes.get("/:id/content", async (c) => {
-  const record = await getAttachmentRecord(c.env.DB, c.get("userId"), c.req.param("id"));
-  if (!record) return c.json({ error: "Not found" }, 404);
-  const object = await c.env.ATTACHMENTS.get(record.objectKey);
-  if (!object) return c.json({ error: "Not found" }, 404);
+export async function downloadAttachment({ context: { env, userId }, params }: ApiRequest<"id">) {
+  const record = await getAttachmentRecord(env.DB, userId, params.id);
+  if (!record) return Response.json({ error: "Not found" }, { status: 404 });
+  const object = await env.ATTACHMENTS.get(record.objectKey);
+  if (!object) return Response.json({ error: "Not found" }, { status: 404 });
 
   const headers = new Headers();
   object.writeHttpMetadata(headers);
@@ -122,20 +125,20 @@ attachmentsRoutes.get("/:id/content", async (c) => {
   );
   headers.set("cache-control", "private, max-age=3600");
   return new Response(object.body, { headers });
-});
+}
 
-attachmentsRoutes.delete("/:id", async (c) => {
-  const record = await deleteAttachmentRecord(c.env.DB, c.get("userId"), c.req.param("id"));
-  if (!record) return c.json({ error: "Not found" }, 404);
-  await c.env.ATTACHMENTS.delete(record.objectKey);
-  const note = await getNote(c.env.DB, c.get("userId"), record.noteId);
+export async function removeAttachment({ context: { env, userId }, params }: ApiRequest<"id">) {
+  const record = await deleteAttachmentRecord(env.DB, userId, params.id);
+  if (!record) return Response.json({ error: "Not found" }, { status: 404 });
+  await env.ATTACHMENTS.delete(record.objectKey);
+  const note = await getNote(env.DB, userId, record.noteId);
   if (note) {
-    await updateNote(c.env.DB, c.get("userId"), record.noteId, {
+    await updateNote(env.DB, userId, record.noteId, {
       content: removeAttachmentMarkdown(note.content, record.id),
     });
   }
-  return c.json({ success: true });
-});
+  return Response.json({ success: true });
+}
 
 async function signUploadToken(payload: UploadTokenPayload, secret: string): Promise<string> {
   const body = base64UrlEncode(new TextEncoder().encode(JSON.stringify(payload)));

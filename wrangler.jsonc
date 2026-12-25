@@ -19,17 +19,15 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "inkling",
-  "main": "src/worker/index.ts",
+  "main": "src/worker/server.ts",
   "compatibility_date": "2026-04-11",
   "compatibility_flags": ["nodejs_compat"],
 
-  // Workers Logs — enables the Logs/Traces tab in the dashboard. Without
-  // this, `wrangler tail` is the only way to see runtime errors.
-  // head_sampling_rate=1.0 captures every request; lower it once we have
-  // real traffic.
   "observability": {
     "enabled": true,
-    "head_sampling_rate": 1.0,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "persist": true, "invocation_logs": true },
+    "traces": { "enabled": true, "head_sampling_rate": 1, "persist": true },
   },
 
   // Custom domain. Add inkling.page to Cloudflare as a zone first, then

@@ -1,5 +1,6 @@
+// @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import app from "../index";
+import { testRequest } from "../test-request";
 import { createTestD1 } from "../db/test-d1";
 
 const TEST_ENV = {
@@ -14,7 +15,7 @@ beforeEach(() => {
 });
 
 function req(path: string) {
-  return app.request(path, undefined, { ...TEST_ENV, DB: db });
+  return testRequest(path, undefined, { ...TEST_ENV, DB: db });
 }
 
 describe("/api/og — input validation", () => {
@@ -131,7 +132,7 @@ describe("/api/og — input validation", () => {
       const res = await req("/api/og?url=https://example.com/page");
 
       expect(res.status).toBe(502);
-      expect(consoleError).toHaveBeenCalledWith("[og] fetchTarget threw:", expect.any(Error));
+      expect(consoleError).toHaveBeenCalledWith({ message: "inkling.og.failed" });
       consoleError.mockRestore();
     });
 
