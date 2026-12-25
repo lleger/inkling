@@ -28,6 +28,7 @@ A minimal, fast writing app on Cloudflare Workers. Dual-mode editor with rich te
 - **Collapsible sidebar** — note list with accent bar on active note, save indicator dot
 - **Folders** — collapsible folder sections with persistent emoji or Lucide icons
 - **Home page** — note cards grid with search, tag filtering, preview snippets, word count, task progress stats
+- **Browser start page** — open `/start` for autosaving Scratch, daily notes, search, pinned and recent notes. Settings → Workspace has browser setup instructions and a per-browser privacy switch. Scratch resets daily, so use New note for lasting work.
 - **Daily note** — `Cmd+Shift+D`, `/today`, or the command palette opens today's note, creating it in the configured folder if needed
 - **Trash and version history** — soft-delete with restore/permanent delete, plus version browsing and restore
 - **Markdown import** — import `.md`, `.markdown`, or `.txt` files from the command palette

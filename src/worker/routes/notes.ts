@@ -58,11 +58,15 @@ notesRoutes.get("/", async (c) => {
   return c.json({ notes });
 });
 
-notesRoutes.post("/", zValidator("json", noteBodySchema), async (c) => {
-  const body = c.req.valid("json");
-  const note = await createNote(c.env.DB, c.get("userId"), body.title, body.content);
-  return c.json({ note }, 201);
-});
+notesRoutes.post(
+  "/",
+  zValidator("json", noteBodySchema.extend({ folder: z.string().optional() })),
+  async (c) => {
+    const body = c.req.valid("json");
+    const note = await createNote(c.env.DB, c.get("userId"), body.title, body.content, body.folder);
+    return c.json({ note }, 201);
+  },
+);
 
 // Trash list — must be before /:id to avoid matching "trash" as an id
 notesRoutes.get("/trash/list", async (c) => {

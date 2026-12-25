@@ -84,6 +84,7 @@ export const Route = createFileRoute("/_app")({
 function AppLayout() {
   const navigate = useNavigate();
   const pathname = useLocation({ select: (location) => location.pathname });
+  const isStart = pathname === "/start" || pathname === "/start/";
   const ui = useUI();
   const { notes, loading: notesLoading, create, remove, restore, pin, move } = useNotes();
   const { folders: folderMetadata, setIcon: setFolderIcon } = useFolderMetadata();
@@ -131,6 +132,7 @@ function AppLayout() {
   }, [pathname]);
 
   useEffect(() => {
+    if (isStart) return;
     if (activeNoteId) {
       preloadEditorMode(settings.defaultMode);
       return;
@@ -143,7 +145,7 @@ function AppLayout() {
     }
     const id = globalThis.setTimeout(preload, 500);
     return () => globalThis.clearTimeout(id);
-  }, [activeNoteId, settings.defaultMode]);
+  }, [activeNoteId, settings.defaultMode, isStart]);
 
   const hasEditorStatusline = activeNoteId !== null && !ui.focusMode;
 
@@ -352,6 +354,13 @@ function AppLayout() {
 
   const paletteActions: PaletteAction[] = [
     {
+      id: "start-page",
+      label: "Browser start page",
+      icon: <Home size={15} />,
+      category: "action",
+      onSelect: () => navigate({ to: "/start" }),
+    },
+    {
       id: "new-note",
       label: "New note",
       icon: <FilePlus size={15} />,
@@ -492,66 +501,69 @@ function AppLayout() {
 
   return (
     <div className="flex h-full min-w-0 overflow-hidden">
-      {ui.sidebarOpen && !ui.focusMode && (
-        <button
-          type="button"
-          aria-label="Close sidebar"
-          className="fixed inset-0 z-20 bg-surface-overlay lg:hidden"
-          onClick={() => ui.setSidebarOpen(false)}
-        />
+      {!isStart && (
+        <>
+          {ui.sidebarOpen && !ui.focusMode && (
+            <button
+              type="button"
+              aria-label="Close sidebar"
+              className="fixed inset-0 z-20 bg-surface-overlay lg:hidden"
+              onClick={() => ui.setSidebarOpen(false)}
+            />
+          )}
+          <div
+            className={`flex h-full transition-opacity duration-200 ${ui.focusMode ? "opacity-0 pointer-events-none w-0 overflow-hidden" : "opacity-100"}`}
+          >
+            <Sidebar
+              notes={notes}
+              loading={notesLoading}
+              activeNoteId={activeNoteId}
+              onSelectNote={selectNote}
+              onWarmEditor={warmEditor}
+              onCreateNote={handleCreateNote}
+              onDeleteNote={handleDeleteNote}
+              onCollapse={() => ui.setSidebarOpen(false)}
+              onHome={goHome}
+              onOpenDailyDate={handleOpenDailyDate}
+              onOpenDailyNotes={goDailyNotes}
+              onOpenScratchNote={handleOpenScratchNote}
+              onOpenSettings={openSettings}
+              onOpenTrash={goTrash}
+              onSignOut={handleSignOut}
+              onTogglePin={(id) => {
+                const note = notes.find((n) => n.id === id);
+                if (note) pin(id, !note.pinned);
+              }}
+              onMoveNote={openMoveToFolder}
+              onViewVersions={openVersionHistory}
+              onDuplicateNote={handleDuplicateNote}
+              userName={user?.name ?? null}
+              userEmail={user?.email ?? null}
+              open={ui.sidebarOpen && !ui.focusMode}
+              saveStatus={ui.saveStatus}
+              allTags={allTags}
+              selectedTag={null}
+              onSelectTag={() => {}}
+              folderMetadata={folderMetadataByPath}
+              onCustomizeFolder={setIconFolderPath}
+              onDeleteFolder={handleDeleteFolder}
+              dailyNoteFolder={dailyFolder(settings)}
+              width={ui.sidebarWidth}
+              defaultWidth={defaultSidebarWidth}
+              minWidth={minSidebarWidth}
+              maxWidth={maxSidebarWidth}
+              onResize={ui.setSidebarWidth}
+            />
+          </div>
+        </>
       )}
-      <div
-        className={`flex h-full transition-opacity duration-200 ${ui.focusMode ? "opacity-0 pointer-events-none w-0 overflow-hidden" : "opacity-100"}`}
-      >
-        <Sidebar
-          notes={notes}
-          loading={notesLoading}
-          activeNoteId={activeNoteId}
-          onSelectNote={selectNote}
-          onWarmEditor={warmEditor}
-          onCreateNote={handleCreateNote}
-          onDeleteNote={handleDeleteNote}
-          onCollapse={() => ui.setSidebarOpen(false)}
-          onHome={goHome}
-          onOpenDailyDate={handleOpenDailyDate}
-          onOpenDailyNotes={goDailyNotes}
-          onOpenScratchNote={handleOpenScratchNote}
-          onOpenSettings={openSettings}
-          onOpenTrash={goTrash}
-          onSignOut={handleSignOut}
-          onTogglePin={(id) => {
-            const note = notes.find((n) => n.id === id);
-            if (note) pin(id, !note.pinned);
-          }}
-          onMoveNote={openMoveToFolder}
-          onViewVersions={openVersionHistory}
-          onDuplicateNote={handleDuplicateNote}
-          userName={user?.name ?? null}
-          userEmail={user?.email ?? null}
-          open={ui.sidebarOpen && !ui.focusMode}
-          saveStatus={ui.saveStatus}
-          allTags={allTags}
-          selectedTag={null}
-          onSelectTag={() => {}}
-          folderMetadata={folderMetadataByPath}
-          onCustomizeFolder={setIconFolderPath}
-          onDeleteFolder={handleDeleteFolder}
-          dailyNoteFolder={dailyFolder(settings)}
-          width={ui.sidebarWidth}
-          defaultWidth={defaultSidebarWidth}
-          minWidth={minSidebarWidth}
-          maxWidth={maxSidebarWidth}
-          onResize={ui.setSidebarWidth}
-        />
-      </div>
-
       <main
         className={`relative flex min-w-0 flex-1 justify-center overflow-y-auto bg-surface ${hasEditorStatusline ? "mb-[calc(3rem+env(safe-area-inset-bottom))]" : ""}`}
       >
         <div
           className={`transition-opacity duration-200 ${ui.focusMode ? "opacity-0 pointer-events-none" : "opacity-100"}`}
         >
-          {!ui.sidebarOpen && (
+          {!isStart && !ui.sidebarOpen && (
             <button
               onClick={() => ui.setSidebarOpen(true)}
               title="Open sidebar"
@@ -562,7 +574,7 @@ function AppLayout() {
           )}
         </div>
 
-        {ui.focusMode && <FocusOverlay onExit={() => ui.setFocusMode(false)} />}
+        {!isStart && ui.focusMode && <FocusOverlay onExit={() => ui.setFocusMode(false)} />}
 
         <Outlet />
       </main>

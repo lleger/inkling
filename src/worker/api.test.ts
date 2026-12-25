@@ -228,6 +228,16 @@ describe("API", () => {
       expect(body.notes).toEqual([]);
     });
 
+    it("creates a scratch note in its folder in one request", async () => {
+      const res = await req("/api/notes", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ content: "# Scratch\n\nIdea", folder: "Scratch" }),
+      });
+      expect(res.status).toBe(201);
+      expect(await res.json()).toMatchObject({ note: { folder: "Scratch", title: "Scratch" } });
+    });
+
     it("creates a note with computed stats", async () => {
       const res = await req("/api/notes", {
         method: "POST",

@@ -257,6 +257,7 @@ export async function createNote(
   userId: string,
   title?: string,
   content?: string,
+  folder?: string,
 ): Promise<NoteRow> {
   const db = makeDb(d1);
   const id = crypto.randomUUID().replace(/-/g, "");
@@ -268,6 +269,7 @@ export async function createNote(
     id,
     userId,
     title: t,
+    folder,
     content: c,
     preview: stats.preview,
     wordCount: stats.wordCount,
