@@ -1,3 +1,4 @@
+import { AttachmentNode } from "../../AttachmentNode";
 import { useEffect } from "react";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $convertToMarkdownString } from "@lexical/markdown";
@@ -34,7 +35,7 @@ type SerializedParagraph = SerializedLexicalNode & {
   indent: 0;
 };
 
-function getSelectedMarkdown(editor: ReturnType<typeof createEditor>) {
+export function getSelectedMarkdown(editor: ReturnType<typeof createEditor>) {
   const selection = $getSelection();
   if (!$isRangeSelection(selection) || selection.isCollapsed()) return null;
 
@@ -42,6 +43,10 @@ function getSelectedMarkdown(editor: ReturnType<typeof createEditor>) {
   // then ask the markdown transformers to render it.
   const json = $generateJSONFromSelectedNodes<SerializedLexicalNode>(editor, selection);
 
+  return markdownFromNodes(json.nodes);
+}
+
+export function markdownFromNodes(nodes: SerializedLexicalNode[]) {
   // Inline-only selections (within a single paragraph) come back as text/link
   // nodes which can't be root-level. Wrap them in a paragraph.
   const ELEMENT_OR_DECORATOR_TYPES = new Set([
@@ -53,8 +58,8 @@ function getSelectedMarkdown(editor: ReturnType<typeof createEditor>) {
     "table",
     "horizontalrule",
   ]);
-  const wrappedChildren = json.nodes.every((n) => ELEMENT_OR_DECORATOR_TYPES.has(n.type))
-    ? json.nodes
+  const wrappedChildren = nodes.every((n) => ELEMENT_OR_DECORATOR_TYPES.has(n.type))
+    ? nodes
     : [
         {
           type: "paragraph",
@@ -62,7 +67,7 @@ function getSelectedMarkdown(editor: ReturnType<typeof createEditor>) {
           direction: null,
           format: "",
           indent: 0,
-          children: json.nodes,
+          children: nodes,
         } satisfies SerializedParagraph,
       ];
 
@@ -84,6 +89,7 @@ function getSelectedMarkdown(editor: ReturnType<typeof createEditor>) {
       HorizontalRuleNode,
       UrlChipNode,
       WikiLinkNode,
+      AttachmentNode,
     ],
   });
   const serializedRoot: SerializedEditorState = {

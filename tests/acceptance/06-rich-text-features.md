@@ -3,7 +3,8 @@
 ## Floating Toolbar
 - Select text in rich text mode
 - A floating toolbar should appear above the selection
-- Buttons: Bold, Italic, Strikethrough, Code, Link | H1, H2, H3, Quote | Bullet, Numbered, Task list
+- The compact toolbar includes the block type, bold, italic, strikethrough, inline code, link and more actions
+- Change the block type to a heading, quote, bullet list, numbered list, checklist or code block, then back to text
 - Click Bold — selected text should become bold
 - Click again — bold should be removed
 
@@ -58,3 +59,35 @@
 - In rich text mode, paste markdown such as `# Heading` followed by `- item`
 - The pasted content should render as rich text: heading text should become a heading and list markers should become list items
 - Plain prose without markdown syntax should still paste as normal text
+
+
+## Slash commands
+- Start a rich text paragraph with `/`. Arrow keys change the selection and Enter runs it.
+- Type `/check` and press Enter to start a checklist. Type `/date` to insert today's local date.
+- Choose Link to note to open the existing wiki picker, or Attachment to open the file picker.
+- Escape dismisses the command menu and leaves the typed text intact. A slash inside prose should not open the menu.
+
+## Selection and link actions
+- Select a phrase and paste a URL. The phrase should become the clickable label.
+- Click the link and edit its destination. Copy the link and unlink it without losing the label.
+- Select a phrase and use Link to search for an existing note. Choose it to insert a wiki link.
+- From More actions, copy selected Markdown or clear inline formatting.
+- Extract a formatted phrase to a new note. Confirm the new note contains the formatted text and the source contains a link to it. Reload to verify both.
+
+## Table editing
+- Choose Table from the slash menu and pick a two-by-two grid.
+- Tab through the cells. Tab in the last cell adds a row and moves to its first cell.
+- Hover a cell and add a row or column using the edge buttons. Right-click to delete a row or column.
+- Paste two rows of tab-separated spreadsheet data into a cell and check that the table expands.
+- Add bold text and a literal pipe to a cell. Switch to Markdown and back and verify the same cell content and column count.
+
+## Block actions
+- On desktop, hover a paragraph and drag the handle to reorder it. Verify the new order after reload.
+- Click the handle to duplicate a block, change its type, copy Markdown or delete it. Focus mode hides handles.
+- Move a block to an existing note. Its Markdown should be appended after the destination's existing content.
+- Simulate a failed destination save. The source block should remain in place.
+
+## Reversible shortcuts
+- With smart typography enabled, type `->`, `<-`, `=>` and `...`. Backspace immediately after each substitution should restore the literal characters.
+- At the start of a paragraph type `---`, `[] `, `[x] ` or three backticks followed by a language and a space. Backspace immediately restores the shortcut.
+- Check that arrows, dashes and quotes stay literal in code blocks, inline code and URLs.

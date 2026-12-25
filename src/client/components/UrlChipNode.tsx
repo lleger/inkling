@@ -1,3 +1,6 @@
+import { $isLinkNode, $toggleLink } from "@lexical/link";
+import { $isCodeNode } from "@lexical/code";
+import { safeLink } from "../lib/safe-link";
 import {
   $createTextNode,
   $getSelection,
@@ -6,6 +9,7 @@ import {
   $isTextNode,
   $nodesOfType,
   COMMAND_PRIORITY_LOW,
+  COMMAND_PRIORITY_HIGH,
   DecoratorNode,
   KEY_BACKSPACE_COMMAND,
   KEY_ENTER_COMMAND,
@@ -250,17 +254,27 @@ export function UrlChipPlugin() {
         if (!(event instanceof ClipboardEvent)) return false;
         const text = event.clipboardData?.getData("text/plain");
         if (!text) return false;
+        const selection = $getSelection();
+        if (
+          !$isRangeSelection(selection) ||
+          selection.hasFormat("code") ||
+          $isCodeNode(selection.anchor.getNode().getTopLevelElement())
+        )
+          return false;
         const url = extractStandaloneUrl(text);
+        const destination = safeLink(url ?? text);
+        if (!destination) return false;
+        if (!selection.isCollapsed()) {
+          event.preventDefault();
+          $toggleLink(destination);
+          return true;
+        }
         if (!url) return false;
         event.preventDefault();
-        editor.update(() => {
-          const selection = $getSelection();
-          if (!$isRangeSelection(selection)) return;
-          selection.insertNodes([$createUrlChipNode(url)]);
-        });
+        selection.insertNodes([$createUrlChipNode(url)]);
         return true;
       },
-      COMMAND_PRIORITY_LOW,
+      COMMAND_PRIORITY_HIGH,
     );
 
     return () => {
@@ -277,6 +291,12 @@ export function UrlChipPlugin() {
 }
 
 function replaceWithChip(textNode: TextNode, before: string, url: string, after: string) {
+  if (
+    textNode.hasFormat("code") ||
+    $isCodeNode(textNode.getParent()) ||
+    $isLinkNode(textNode.getParent())
+  )
+    return;
   const chip = $createUrlChipNode(url);
   if (before.length > 0) {
     textNode.setTextContent(before);

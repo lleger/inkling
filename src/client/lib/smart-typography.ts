@@ -8,6 +8,10 @@ export function getSmartReplacement(
   twoBefore: string,
   textBefore = charBefore,
 ): { char: string; deleteCount: number } | null {
+  if (/(?:https?:\/\/|www\.)\S*$/i.test(textBefore)) return null;
+  if (key === ">" && charBefore === "-") return { char: "→", deleteCount: 1 };
+  if (key === ">" && charBefore === "=") return { char: "⇒", deleteCount: 1 };
+  if (key === "-" && charBefore === "<") return { char: "←", deleteCount: 1 };
   const emojiReplacement = getEmojiReplacement(textBefore + key);
   if (emojiReplacement) return emojiReplacement;
 
