@@ -5,7 +5,8 @@ import { Route } from "../routes/_app.notes.$id";
 import { applyNoteOps, fetchNote } from "./api";
 import type { Note } from "../types";
 
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async () => ({
+  ...(await vi.importActual<typeof import("@tanstack/react-router")>("@tanstack/react-router")),
   createFileRoute: () => (options: unknown) => ({ options, useParams: () => ({ id: "n" }) }),
 }));
 vi.mock("../components/Editor", () => ({
@@ -24,6 +25,7 @@ vi.mock("./editor-loaders", () => ({ preloadEditorMode: vi.fn() }));
 vi.mock("./api");
 
 const EditorRoute = Route.options.component!;
+await EditorRoute.preload?.();
 const note = { id: "n", content: "abc", title: "abc", revision: 0, folder: null } as Note;
 function openEditor() {
   const { qc, Wrapper } = makeQueryWrapper();
