@@ -7,7 +7,7 @@ import { useUI } from "../context/UIContext";
 import { useSettings } from "../hooks/useSettings";
 import { useDailyNote } from "../hooks/useDailyNote";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
-import { noteQuery } from "../lib/queries";
+import { noteQuery, queryKeys } from "../lib/queries";
 import { applyNoteOps, NoteOpsConflictError } from "../lib/api";
 import { preloadCachedDefaultEditorMode, preloadEditorMode } from "../lib/editor-loaders";
 import { invalidateBacklinks, writeCachedNote } from "../lib/note-cache";
@@ -15,7 +15,7 @@ import { normalizeMarkdown } from "../lib/normalize-markdown";
 import { clearDoneTasks } from "../lib/clear-done-tasks";
 import { addDays, dailyFolder, isAfterDay, parseDailyTitle } from "../lib/daily-notes";
 import { saveStatusMeta } from "../lib/save-status";
-import { diffMarkdownOp, transformMarkdownOp } from "../../shared/markdown-ops";
+import { applyMarkdownOp, diffMarkdownOp, transformMarkdownOp } from "../../shared/markdown-ops";
 import { PageLoading, RouteError } from "../components/LoadStates";
 import {
   normalizeHeadingText,
@@ -23,7 +23,7 @@ import {
   parseTableOfContents,
   type TocHeading,
 } from "../lib/table-of-contents";
-import type { EditorMode, SaveStatus } from "../types";
+import type { EditorMode, Note, SaveStatus } from "../types";
 
 const MetaPanel = lazy(() =>
   import("../components/MetaPanel").then((module) => ({ default: module.MetaPanel })),
@@ -47,6 +47,10 @@ export const Route = createFileRoute("/_app/notes/$id")({
 
 function NoteRoute() {
   const { id } = Route.useParams();
+  return <NoteEditor key={id} id={id} />;
+}
+
+function NoteEditor({ id }: { id: string }) {
   const ui = useUI();
   const { setSaveStatus: setGlobalSaveStatus, showToast } = ui;
   const { settings } = useSettings();
@@ -70,10 +74,13 @@ function NoteRoute() {
   const currentContentRef = useRef<string>("");
   const lastSavedContentRef = useRef<string>("");
   const lastSavedRevisionRef = useRef(0);
-  const clientIdRef = useRef<string>(getSyncClientId());
-  const clientSeqRef = useRef<number>(getSyncClientSeq());
+  // A duplicated tab can inherit storage, but never this editor instance.
+  const [clientId] = useState(() => crypto.randomUUID());
+  const clientSeqRef = useRef(0);
+  const saving = useRef(false);
+  const blocked = useRef(false);
   const previousSaveStatusRef = useRef<SaveStatus>("saved");
-  const retryCountRef = useRef(0);
+
   const loadedNoteIdRef = useRef<string>("");
 
   const updateStats = useCallback((content: string) => {
@@ -96,21 +103,28 @@ function NoteRoute() {
     [editorMode, tocHeadings],
   );
 
-  // When note changes (route param or first load), reset editor state
+  // A refetch may advance the cache while a draft still targets an older revision.
   useEffect(() => {
-    if (!note || note.id === loadedNoteIdRef.current) return;
+    if (!note) return;
+    if (
+      note.id === loadedNoteIdRef.current &&
+      (note.revision <= lastSavedRevisionRef.current ||
+        saveStatus !== "saved" ||
+        saving.current ||
+        pendingContentRef.current !== null)
+    )
+      return;
     loadedNoteIdRef.current = note.id;
     currentContentRef.current = note.content;
     lastSavedContentRef.current = note.content;
     lastSavedRevisionRef.current = note.revision;
     pendingContentRef.current = null;
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    retryCountRef.current = 0;
     setSaveStatus("saved");
     setGlobalSaveStatus("saved");
     updateStats(note.content);
     setEditorKey((k) => k + 1);
-  }, [note, updateStats, setGlobalSaveStatus]);
+  }, [note, saveStatus, updateStats, setGlobalSaveStatus]);
 
   useEffect(() => {
     setGlobalSaveStatus(saveStatus);
@@ -180,6 +194,9 @@ function NoteRoute() {
   useEffect(() => () => setGlobalSaveStatus("saved"), [setGlobalSaveStatus]);
 
   const saveMutation = useMutation({
+    // React Query retries the same variables, including the operation identity.
+    retry: (count, error) => count < 2 && !(error instanceof NoteOpsConflictError),
+    retryDelay: (count) => 2000 * 2 ** count,
     mutationFn: async (input: {
       content: string;
       baseContent: string;
@@ -187,114 +204,107 @@ function NoteRoute() {
       clientSeq: number;
     }) => {
       const op = diffMarkdownOp(input.baseContent, input.content);
-      if (!op) return { note: note!, rebased: false };
+      if (!op) return { note: note! };
       try {
-        const result = await applyNoteOps(id, {
-          clientId: clientIdRef.current,
+        return await applyNoteOps(id, {
+          clientId,
           clientSeq: input.clientSeq,
           baseRevision: input.baseRevision,
           ops: [op],
         });
-        return { note: result.note, rebased: false };
       } catch (error) {
         if (!(error instanceof NoteOpsConflictError)) throw error;
-        if (error.ops.length === 0) throw error;
+        // Full-document replacements can leave gaps in the operation log.
+        if (
+          !error.ops.length ||
+          error.ops.length !== error.note.revision - input.baseRevision ||
+          error.ops.some((remote, i) => remote.revision !== input.baseRevision + i + 1)
+        )
+          throw error;
         let rebasedOp = op;
         for (const remote of error.ops) {
           const transformed = transformMarkdownOp(rebasedOp, remote.op);
           if (!transformed) throw error;
           rebasedOp = transformed;
         }
-        const result = await applyNoteOps(id, {
-          clientId: clientIdRef.current,
+        return await applyNoteOps(id, {
+          clientId,
           clientSeq: input.clientSeq,
           baseRevision: error.note.revision,
           ops: [rebasedOp],
         });
-        return { note: result.note, rebased: true };
       }
-    },
-    onSuccess: ({ note: savedNote, rebased }, input) => {
-      if (rebased && savedNote.content !== input.content) {
-        if (input.content === currentContentRef.current && pendingContentRef.current === null) {
-          currentContentRef.current = savedNote.content;
-          updateStats(savedNote.content);
-          setEditorKey((key) => key + 1);
-        } else {
-          setSaveStatus("failed");
-          showToast({
-            message: "This note changed on another device. Refresh to load the latest version.",
-            duration: 30_000,
-            action: {
-              label: "Refresh",
-              onClick: () => window.location.reload(),
-            },
-          });
-          return;
-        }
-      }
-      lastSavedContentRef.current = savedNote.content;
-      lastSavedRevisionRef.current = savedNote.revision;
-      retryCountRef.current = 0;
-      setSaveStatus(
-        input.content === currentContentRef.current && pendingContentRef.current === null
-          ? "saved"
-          : "unsaved",
-      );
-      writeCachedNote(qc, savedNote);
-      // Saving may add/remove wiki-links → backlinks for the targets
-      // change. Invalidate broadly; cheap, only refetches when panels
-      // are mounted.
-      invalidateBacklinks(qc);
     },
   });
 
   const saveContent = useCallback(
     async (content: string) => {
+      // Only one save may use the current base. Coalesce typing during a slow save.
+      if (saving.current) {
+        pendingContentRef.current = content;
+        return;
+      }
+      if (blocked.current) return;
+      saving.current = true;
       setSaveStatus("saving");
-      const baseContent = lastSavedContentRef.current;
-      const baseRevision = lastSavedRevisionRef.current;
-      const clientSeq = clientSeqRef.current;
-      clientSeqRef.current++;
-      setSyncClientSeq(clientSeqRef.current);
       try {
-        await saveMutation.mutateAsync({ content, baseContent, baseRevision, clientSeq });
-      } catch (error) {
-        if (error instanceof NoteOpsConflictError) {
-          retryCountRef.current = 0;
-          setSaveStatus("failed");
-          showToast({
-            message: "This note changed on another device. Refresh to load the latest version.",
-            duration: 30_000,
-            action: {
-              label: "Refresh",
-              onClick: () => window.location.reload(),
-            },
+        while (content !== lastSavedContentRef.current) {
+          const { note: saved } = await saveMutation.mutateAsync({
+            content,
+            baseContent: lastSavedContentRef.current,
+            baseRevision: lastSavedRevisionRef.current,
+            clientSeq: clientSeqRef.current++,
           });
-          return;
+          // A peer's refetch can finish before this older acknowledgement arrives.
+          const cached = qc.getQueryData<Note>(queryKeys.note(id));
+          if (!cached || cached.revision <= saved.revision) writeCachedNote(qc, saved);
+          invalidateBacklinks(qc);
+          if (saved.content !== content) {
+            // Reapply only the keystrokes made since dispatch. The original
+            // edit is already committed, so never submit it a second time.
+            const extra = diffMarkdownOp(content, currentContentRef.current);
+            const remote = diffMarkdownOp(content, saved.content)!;
+            const transformed = extra && transformMarkdownOp(extra, remote);
+            if (extra && !transformed) {
+              blocked.current = true;
+              throw new NoteOpsConflictError(saved, []);
+            }
+            currentContentRef.current = transformed
+              ? applyMarkdownOp(saved.content, transformed)
+              : saved.content;
+            updateStats(currentContentRef.current);
+            setEditorKey((key) => key + 1);
+          }
+          lastSavedContentRef.current = saved.content;
+          lastSavedRevisionRef.current = saved.revision;
+          content = currentContentRef.current;
+          pendingContentRef.current = null;
         }
-        retryCountRef.current++;
-        if (retryCountRef.current < 3) {
-          const delay = 2000 * Math.pow(2, retryCountRef.current - 1);
-          setTimeout(() => {
-            if (pendingContentRef.current !== null) return;
-            saveContent(content);
-          }, delay);
+        setSaveStatus("saved");
+      } catch (error) {
+        setSaveStatus("failed");
+        if (error instanceof NoteOpsConflictError) {
+          pendingContentRef.current = null;
+          showToast({
+            message: "This note changed elsewhere. Copy your edits before refreshing.",
+            duration: 30_000,
+          });
         } else {
-          retryCountRef.current = 0;
-          setSaveStatus("failed");
           showToast({ message: "Failed to save. Check your connection." });
         }
+      } finally {
+        saving.current = false;
       }
     },
-    [saveMutation, showToast],
+    [saveMutation, id, qc, showToast, updateStats],
   );
 
   const handleContentChange = useCallback(
     (content: string) => {
       currentContentRef.current = content;
       updateStats(content);
-      if (content === lastSavedContentRef.current) {
+      if (blocked.current) return;
+      if (!saving.current && content === lastSavedContentRef.current) {
         pendingContentRef.current = null;
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
         setSaveStatus("saved");
@@ -500,25 +510,4 @@ function getElementHeading(
   if (!text) return null;
 
   return { level: Number(match[1]) as TocHeading["level"], text };
-}
-
-const syncClientIdKey = "inkling:sync-client-id";
-const syncClientSeqKey = "inkling:sync-client-seq";
-
-function getSyncClientId(): string {
-  const existing = window.localStorage.getItem(syncClientIdKey);
-  if (existing) return existing;
-  const next = crypto.randomUUID();
-  window.localStorage.setItem(syncClientIdKey, next);
-  return next;
-}
-
-function getSyncClientSeq(): number {
-  const raw = window.localStorage.getItem(syncClientSeqKey);
-  const parsed = raw ? Number.parseInt(raw, 10) : 0;
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
-}
-
-function setSyncClientSeq(seq: number): void {
-  window.localStorage.setItem(syncClientSeqKey, String(seq));
 }
