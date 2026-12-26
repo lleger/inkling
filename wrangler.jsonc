@@ -19,6 +19,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "inkling",
+  "preview_urls": true,
   "main": "src/worker/server.ts",
   "compatibility_date": "2026-04-11",
   "compatibility_flags": ["nodejs_compat"],

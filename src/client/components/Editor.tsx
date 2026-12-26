@@ -221,7 +221,7 @@ export function Editor({
     return (
       <div
         {...editorEvents}
-        className="relative flex min-h-full w-full max-w-[1200px] flex-col px-4 pt-16 animate-[fade-in_0.2s_ease-out] sm:pt-10"
+        className="relative flex min-h-full w-full max-w-[1200px] flex-col px-5 pt-7 animate-[fade-in_0.2s_ease-out] sm:pt-10"
       >
         {dropZone}
         {uploadTray}
@@ -231,6 +231,7 @@ export function Editor({
             <Suspense fallback={lightweightEditorFallback("Loading markdown editor...")}>
               <MarkdownEditor
                 key={`markdown-${editorRevision}`}
+                autoFocus={!contentRef.current}
                 initialContent={contentRef.current}
                 onChange={onChange}
               />
@@ -250,7 +251,7 @@ export function Editor({
   return (
     <div
       {...editorEvents}
-      className="relative flex min-h-full w-full max-w-[680px] flex-col px-4 pt-16 animate-[fade-in_0.2s_ease-out] sm:px-6 sm:pt-10"
+      className="relative flex min-h-full w-full max-w-[680px] flex-col px-5 pt-7 animate-[fade-in_0.2s_ease-out] sm:px-6 sm:pt-10"
     >
       {dropZone}
       {uploadTray}
@@ -260,6 +261,7 @@ export function Editor({
           <Suspense fallback={lightweightEditorFallback("Loading markdown editor...")}>
             <MarkdownEditor
               key={`markdown-${editorRevision}`}
+              autoFocus={!contentRef.current}
               initialContent={contentRef.current}
               onChange={onChange}
             />
@@ -271,6 +273,7 @@ export function Editor({
             >
               <RichTextEditor
                 key={`rich-${editorRevision}`}
+                autoFocus={!contentRef.current}
                 initialContent={contentRef.current}
                 onChange={onChange}
                 copyMarkdownByDefault={copyMarkdownByDefault}
@@ -302,7 +305,7 @@ function LightweightMarkdownEditor({
   return (
     <div className="relative min-h-[300px] editor-mono">
       <textarea
-        autoFocus
+        autoFocus={!content}
         value={value}
         onChange={(event) => {
           const next = event.currentTarget.value;

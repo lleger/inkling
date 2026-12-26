@@ -400,7 +400,7 @@ function NoteRoute() {
       {/* Editor */}
       <Editor
         key={`${note.id}-${editorKey}`}
-        content={currentContentRef.current}
+        content={loadedNoteIdRef.current === note.id ? currentContentRef.current : note.content}
         onChange={handleContentChange}
         mode={editorMode}
         noteId={note.id}

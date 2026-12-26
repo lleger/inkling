@@ -81,15 +81,16 @@ export function EditorStatusLine({
 
   return (
     <div
-      className={`pointer-events-none fixed inset-y-0 right-0 left-0 z-10 flex justify-center transition-[left,opacity] duration-200 ease-out lg:left-[var(--status-main-left)] ${focusMode ? "opacity-0" : "opacity-100"}`}
+      className={`pointer-events-none fixed inset-y-0 right-0 left-0 z-10 flex justify-center transition-[left,opacity] duration-200 ease-out lg:left-[calc(var(--status-main-left)+var(--list-width,0px))] ${focusMode ? "opacity-0" : "opacity-100"}`}
       style={overlayStyle}
+      inert={focusMode}
       aria-label="Editor statusline"
     >
       <div className="pointer-events-none relative h-full w-full">
-        <div className="pointer-events-auto absolute inset-x-0 bottom-0 flex h-12 items-center gap-1 overflow-x-auto border-t border-border bg-surface-secondary p-1 text-[11px] text-text-muted select-none sm:gap-1.5">
-          <div className="flex min-w-0 flex-none items-center gap-1.5 sm:flex-1 sm:gap-2">
+        <div className="editor-status @container pointer-events-auto absolute inset-x-0 bottom-0 flex items-center gap-1 overflow-x-auto border-t border-border bg-surface-secondary p-1 text-[11px] text-text-muted select-none">
+          <div className="flex shrink-0 items-center gap-1.5 @min-[660px]:gap-2">
             <span
-              className={`inline-flex w-[4.5rem] shrink-0 items-center justify-end gap-1.5 ${saveMeta.textClassName}`}
+              className={`inline-flex @min-[480px]:w-[4.5rem] shrink-0 items-center justify-end gap-1.5 ${saveMeta.textClassName}`}
               title={saveMeta.label}
             >
               <span
@@ -98,19 +99,21 @@ export function EditorStatusLine({
               />
               {saveMeta.shortLabel}
             </span>
-            <StatusMetaSeparator />
-            <span
-              className={`shrink-0 ${wordCount > 10000 ? "text-accent" : ""}`}
-              title={wordCount > 10000 ? "Large note" : wordLabel}
-            >
-              <span className="sm:hidden">{wordCount.toLocaleString()}w</span>
-              <span className="hidden sm:inline">
-                {wordLabel}
-                {wordCount > 10000 ? " · large" : ""}
+            <div className="hidden @min-[370px]:contents">
+              <StatusMetaSeparator />
+              <span
+                className={`shrink-0 ${wordCount > 10000 ? "text-accent" : ""}`}
+                title={wordCount > 10000 ? "Large note" : wordLabel}
+              >
+                <span className="@min-[660px]:hidden">{wordCount.toLocaleString()}w</span>
+                <span className="hidden @min-[660px]:inline">
+                  {wordLabel}
+                  {wordCount > 10000 ? " · large" : ""}
+                </span>
               </span>
-            </span>
+            </div>
             {taskStats && (
-              <>
+              <div className="hidden @min-[450px]:contents">
                 <StatusDivider />
                 {taskStats.done > 0 ? (
                   <button
@@ -125,11 +128,11 @@ export function EditorStatusLine({
                     {taskStats.done}/{taskStats.total} tasks
                   </span>
                 )}
-              </>
+              </div>
             )}
           </div>
 
-          <div className="hidden min-w-0 flex-1 justify-center sm:flex">
+          <div className="hidden flex-1 justify-center @min-[800px]:flex">
             {dailyDate && (
               <div className="inline-flex shrink-0 items-center gap-0.5">
                 <PlainStatusButton
@@ -150,7 +153,7 @@ export function EditorStatusLine({
             )}
           </div>
 
-          <div className="flex min-w-0 flex-1 justify-end">
+          <div className="ml-auto flex shrink-0 justify-end">
             <Toolbar.Root
               orientation="horizontal"
               className="flex shrink-0 items-center gap-1"
@@ -158,7 +161,7 @@ export function EditorStatusLine({
             >
               <ModeMenu current={editorMode} onSelect={setModeTo} />
 
-              <Toolbar.Group className="hidden shrink-0 items-center gap-0.5 rounded-md bg-surface/70 p-0.5 sm:flex">
+              <Toolbar.Group className="hidden shrink-0 items-center gap-0.5 rounded-md bg-surface/70 p-0.5 @min-[660px]:flex">
                 <ModeButton
                   mode="richtext"
                   current={editorMode}
@@ -187,7 +190,7 @@ export function EditorStatusLine({
 
               <Toolbar.Separator
                 orientation="vertical"
-                className="mx-1 h-5 w-px shrink-0 bg-border"
+                className="mx-1 hidden h-5 w-px shrink-0 bg-border @min-[660px]:block"
               />
 
               <Toolbar.Group className="flex shrink-0 items-center gap-0.5">
@@ -201,7 +204,7 @@ export function EditorStatusLine({
                 <StatusButton
                   onClick={onEnterFocusMode}
                   title="Focus mode"
-                  className="hidden sm:flex"
+                  className="hidden @min-[660px]:flex"
                 >
                   <Maximize size={14} />
                 </StatusButton>
@@ -209,7 +212,7 @@ export function EditorStatusLine({
 
               <Toolbar.Separator
                 orientation="vertical"
-                className="mx-1 h-5 w-px shrink-0 bg-border"
+                className="mx-1 hidden h-5 w-px shrink-0 bg-border @min-[660px]:block"
               />
 
               <Toolbar.Group className="flex shrink-0 items-center gap-0.5">
@@ -288,7 +291,7 @@ function StatusButton({
       disabled={disabled}
       focusableWhenDisabled={false}
       title={title}
-      className={`size-7 shrink-0 items-center justify-center rounded-md disabled:pointer-events-none disabled:opacity-35 ${className || "flex"} ${
+      className={`size-10 @min-[660px]:size-7 shrink-0 items-center justify-center rounded-md disabled:pointer-events-none disabled:opacity-35 ${className || "flex"} ${
         active
           ? "bg-surface-active text-accent"
           : "text-text-muted hover:bg-surface-hover hover:text-text-secondary"
@@ -304,7 +307,6 @@ const modeOptions: { mode: EditorMode; label: string; title: string; icon: React
   { mode: "markdown", label: "MD", title: "Markdown", icon: <Code size={14} /> },
   { mode: "split", label: "SP", title: "Split View", icon: <Columns2 size={14} /> },
 ];
-const mobileModeOptions = modeOptions.filter((option) => option.mode !== "split");
 
 function ModeMenu({
   current,
@@ -317,7 +319,10 @@ function ModeMenu({
 
   return (
     <Menu.Root>
-      <Menu.Trigger className="flex h-7 shrink-0 items-center gap-1 rounded-md bg-surface-active px-2 font-mono text-[10px] font-semibold tracking-wide text-accent sm:hidden">
+      <Menu.Trigger
+        aria-label="Editor mode"
+        className="flex h-10 shrink-0 items-center gap-1 rounded-md bg-surface-active px-2 font-mono text-[10px] font-semibold tracking-wide text-accent @min-[660px]:hidden"
+      >
         {selected.icon}
         {selected.label}
         <ChevronDown size={12} className="text-text-muted" />
@@ -331,11 +336,11 @@ function ModeMenu({
           className="z-50"
         >
           <Menu.Popup className="min-w-32 rounded-xl border border-border bg-surface p-1 text-[13px] text-text shadow-xl outline-none animate-[scale-in_0.1s_ease-out]">
-            {mobileModeOptions.map((option) => (
+            {modeOptions.map((option) => (
               <Menu.Item
                 key={option.mode}
                 onClick={() => onSelect(option.mode)}
-                className={`flex cursor-default items-center gap-2 rounded-lg px-2.5 py-2 outline-none data-[highlighted]:bg-surface-hover ${
+                className={`${option.mode === "split" ? "hidden sm:flex" : "flex"} min-h-11 cursor-default items-center gap-2 rounded-lg px-2.5 py-2 outline-none data-[highlighted]:bg-surface-hover ${
                   current === option.mode
                     ? "text-accent"
                     : "text-text-secondary data-[highlighted]:text-text"
@@ -380,7 +385,7 @@ function ModeButton({
           : "text-text-muted hover:bg-surface-hover hover:text-text-secondary"
       }`}
     >
-      <span className="hidden sm:inline-flex">{icon}</span>
+      <span className="hidden @min-[660px]:inline-flex">{icon}</span>
       {label}
     </Toolbar.Button>
   );

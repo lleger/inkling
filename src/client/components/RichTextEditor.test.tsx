@@ -14,6 +14,22 @@ function render(ui: React.ReactElement) {
 }
 
 describe("RichTextEditor", () => {
+  it("opens a tagged note without focusing or emitting a formatting-only edit", async () => {
+    const onChange = vi.fn();
+    const { container } = render(
+      <RichTextEditor
+        initialContent={"# A trip\n\n#travel\n\nPacking"}
+        autoFocus={false}
+        onChange={onChange}
+      />,
+    );
+    await waitFor(
+      () => expect(container.querySelector("[data-rich-text-enhancements-ready]")).toBeTruthy(),
+      { timeout: 3000 },
+    );
+    expect(document.activeElement).not.toBe(container.querySelector("[contenteditable]"));
+    expect(onChange).not.toHaveBeenCalled();
+  });
   it("renders with editor-rich class", () => {
     const { container } = render(<RichTextEditor initialContent="" onChange={vi.fn()} />);
     expect(container.querySelector(".editor-rich")).toBeTruthy();
