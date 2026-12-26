@@ -85,8 +85,13 @@ function UIProviderContent({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const mediaQuery = window.matchMedia(desktopSidebarQuery);
+    // Mobile browser chrome and the keyboard also fire resize events.
+    let desktop = getDefaultSidebarOpen();
     const syncSidebarWithBreakpoint = () => {
-      setSidebarOpen(getDefaultSidebarOpen());
+      const next = getDefaultSidebarOpen();
+      if (desktop === next) return;
+      desktop = next;
+      setSidebarOpen(next);
     };
 
     mediaQuery.addEventListener("change", syncSidebarWithBreakpoint);

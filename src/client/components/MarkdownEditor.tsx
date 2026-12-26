@@ -30,27 +30,30 @@ import {
 import { isTagZoneLine } from "../lib/parse-tags";
 import { plainifyTypography } from "../lib/plain-typography";
 
-function InitPlugin({ content }: { content: string }) {
+function InitPlugin({ content, autoFocus }: { content: string; autoFocus: boolean }) {
   const [editor] = useLexicalComposerContext();
   const initialized = useRef(false);
 
   useEffect(() => {
     if (initialized.current) return;
     initialized.current = true;
-    editor.update(() => {
-      const root = $getRoot();
-      root.clear();
-      const lines = plainifyTypography(content).split("\n");
-      for (const line of lines) {
-        const paragraph = $createParagraphNode();
-        if (line.length > 0) {
-          paragraph.append($createTextNode(line));
+    editor.update(
+      () => {
+        const root = $getRoot();
+        root.clear();
+        const lines = plainifyTypography(content).split("\n");
+        for (const line of lines) {
+          const paragraph = $createParagraphNode();
+          if (line.length > 0) {
+            paragraph.append($createTextNode(line));
+          }
+          root.append(paragraph);
         }
-        root.append(paragraph);
-      }
-      root.selectEnd();
-    });
-  }, [editor, content]);
+        if (autoFocus) root.selectEnd();
+      },
+      { tag: "history-merge" },
+    );
+  }, [editor, content, autoFocus]);
 
   return null;
 }
@@ -308,7 +311,7 @@ export function MarkdownEditor({
         <MarkdownShortcutsPlugin />
         <ListContinuationPlugin />
         <MarkdownHighlightPlugin />
-        <InitPlugin content={initialContent} />
+        <InitPlugin content={initialContent} autoFocus={autoFocus} />
         <ScrollIntoViewPlugin />
         {autoFocus && <AutoFocusPlugin />}
       </div>

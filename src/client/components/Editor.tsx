@@ -231,6 +231,7 @@ export function Editor({
             <Suspense fallback={lightweightEditorFallback("Loading markdown editor...")}>
               <MarkdownEditor
                 key={`markdown-${editorRevision}`}
+                autoFocus={!contentRef.current}
                 initialContent={contentRef.current}
                 onChange={onChange}
               />
@@ -260,6 +261,7 @@ export function Editor({
           <Suspense fallback={lightweightEditorFallback("Loading markdown editor...")}>
             <MarkdownEditor
               key={`markdown-${editorRevision}`}
+              autoFocus={!contentRef.current}
               initialContent={contentRef.current}
               onChange={onChange}
             />
@@ -271,6 +273,7 @@ export function Editor({
             >
               <RichTextEditor
                 key={`rich-${editorRevision}`}
+                autoFocus={!contentRef.current}
                 initialContent={contentRef.current}
                 onChange={onChange}
                 copyMarkdownByDefault={copyMarkdownByDefault}
@@ -302,7 +305,7 @@ function LightweightMarkdownEditor({
   return (
     <div className="relative min-h-[300px] editor-mono">
       <textarea
-        autoFocus
+        autoFocus={!content}
         value={value}
         onChange={(event) => {
           const next = event.currentTarget.value;

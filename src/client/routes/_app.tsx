@@ -538,7 +538,7 @@ function AppLayout() {
 
   return (
     <div
-      className="flex h-full min-w-0 overflow-hidden"
+      className="workspace-shell flex h-full min-w-0 overflow-hidden"
       style={
         {
           "--list-width": workspace && !ui.focusMode ? `min(${listWidth}px, 28vw)` : "0px",
@@ -653,6 +653,7 @@ function AppLayout() {
           />
         )}
         <main
+          key={activeNoteId}
           className={`relative flex min-w-0 flex-1 justify-center overflow-y-auto bg-surface ${hasEditorStatusline ? "mb-[calc(3rem+env(safe-area-inset-bottom))]" : ""}`}
         >
           <div

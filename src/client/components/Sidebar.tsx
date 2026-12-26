@@ -588,8 +588,10 @@ export function Sidebar({
 
   return (
     <aside
-      className={`sidebar-panel fixed inset-y-0 left-0 z-30 flex shrink-0 flex-col border-r border-border bg-surface-secondary transition-transform duration-200 ease-out lg:relative lg:z-auto lg:shadow-none ${
-        open ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:absolute lg:top-0 lg:bottom-0"
+      className={`sidebar-panel fixed inset-y-0 left-0 z-30 flex shrink-0 flex-col border-r border-border bg-surface-secondary transition-transform duration-200 ease-out lg:z-auto lg:shadow-none ${
+        open
+          ? "translate-x-0 shadow-2xl lg:relative"
+          : "-translate-x-full lg:absolute lg:top-0 lg:bottom-0"
       }`}
       data-open={open}
       inert={!open}

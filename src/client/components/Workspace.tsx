@@ -10,6 +10,7 @@ import {
   LayoutGrid,
   Maximize2,
   Menu,
+  Ellipsis,
   Moon,
   PanelLeft,
   Pin,
@@ -228,7 +229,7 @@ export function NoteList({
     >
       <header className="workspace-bar">
         <button
-          className="lg:hidden"
+          className="grid lg:hidden"
           aria-label="Navigation"
           onClick={() => ui.setSidebarOpen(true)}
         >
@@ -372,12 +373,14 @@ export function NoteBar({
   const ui = useUI();
   return (
     <header className="workspace-bar border-b border-border text-sm text-text-muted">
-      <button className="lg:hidden" aria-label="Back to notes" onClick={back}>
+      <button className="grid lg:hidden" aria-label="Back to notes" onClick={back}>
         <ChevronLeft />
       </button>
-      <Folder />
-      <span className="max-w-1/3 truncate">{note.folder || "Unfiled"}</span>
-      <ChevronRight />
+      <span className="hidden max-w-1/3 items-center gap-2 sm:flex">
+        <Folder />
+        <span className="truncate">{note.folder || "Unfiled"}</span>
+        <ChevronRight />
+      </span>
       <span className="mr-auto truncate text-text-secondary">{note.title || "Untitled"}</span>
       <button title={dark ? "Light mode" : "Dark mode"} onClick={toggle}>
         {dark ? <Sun /> : <Moon />}
@@ -387,7 +390,7 @@ export function NoteBar({
       </button>
       <Actions.Root>
         <Actions.Trigger aria-label="Note actions">
-          <Menu />
+          <Ellipsis />
         </Actions.Trigger>
         <Actions.Portal>
           <Actions.Positioner className="z-50" align="end">

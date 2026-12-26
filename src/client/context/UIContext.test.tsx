@@ -48,7 +48,11 @@ function mockMatchMedia(initialMatches: boolean) {
 
 function SidebarState() {
   const ui = useUI();
-  return <div data-testid="sidebar-state">{ui.sidebarOpen ? "open" : "closed"}</div>;
+  return (
+    <button onClick={() => ui.setSidebarOpen(!ui.sidebarOpen)} data-testid="sidebar-state">
+      {ui.sidebarOpen ? "open" : "closed"}
+    </button>
+  );
 }
 
 function SidebarWidthState() {
@@ -132,6 +136,24 @@ describe("UIProvider", () => {
 
     expect(screen.getByTestId("sidebar-state").textContent).toBe("open");
   });
+
+  it.each([true, false])(
+    "keeps the user's drawer choice when only height changes (desktop %s)",
+    (desktop) => {
+      mockMatchMedia(desktop);
+      render(
+        <UIProvider>
+          <SidebarState />
+        </UIProvider>,
+      );
+      const state = screen.getByTestId("sidebar-state");
+      fireEvent.click(state);
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      expect(state.textContent).toBe(desktop ? "closed" : "open");
+    },
+  );
 
   it("keeps the desktop default on resize within desktop sizes", () => {
     const media = mockMatchMedia(true);

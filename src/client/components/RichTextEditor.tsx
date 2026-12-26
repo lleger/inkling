@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState, useRef } from "react";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
@@ -12,7 +12,7 @@ import { LinkNode, AutoLinkNode } from "@lexical/link";
 import { TableNode, TableRowNode, TableCellNode } from "@lexical/table";
 import { HorizontalRuleNode } from "@lexical/react/LexicalHorizontalRuleNode";
 import { HashtagNode } from "@lexical/hashtag";
-import { $createParagraphNode, $getRoot, type EditorState } from "lexical";
+import { $createParagraphNode, $getRoot, $setSelection, type EditorState } from "lexical";
 import { ScrollIntoViewPlugin } from "./ScrollIntoViewPlugin";
 import { UrlChipNode } from "./UrlChipNode";
 import { WikiLinkNode } from "./WikiLinkNode";
@@ -40,6 +40,7 @@ export function RichTextEditor({
   copyMarkdownByDefault = false,
   smartTypography = true,
 }: RichTextEditorProps) {
+  const previousMarkdown = useRef<string | null>(null);
   const initialConfig = {
     namespace: "richtext-editor",
     theme: richTextTheme,
@@ -68,8 +69,9 @@ export function RichTextEditor({
       if (/\n\s*\n$/.test(initialContent) && root.getLastChild()?.getTextContent() !== "") {
         root.append($createParagraphNode());
       }
-      // Place cursor at end
-      root.selectEnd();
+      // The Markdown importer selects the first block. Clear it for reading.
+      if (autoFocus || !initialContent) root.selectEnd();
+      else $setSelection(null);
     },
   };
 
@@ -78,7 +80,11 @@ export function RichTextEditor({
       // $convertToMarkdownString joins block nodes with \n\n, which corrupts
       // tables (rows must be contiguous) and accumulates blank lines inside
       // code blocks across round-trips. Normalize before emitting.
-      onChange(normalizeMarkdown($convertToMarkdownString(TRANSFORMERS)));
+      // Tag styling can dirty Lexical nodes on mount without changing the document.
+      const markdown = normalizeMarkdown($convertToMarkdownString(TRANSFORMERS));
+      if (markdown === (previousMarkdown.current ?? normalizeMarkdown(initialContent))) return;
+      previousMarkdown.current = markdown;
+      onChange(markdown);
     });
   }
 
