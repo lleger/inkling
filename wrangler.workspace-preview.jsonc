@@ -1,0 +1,21 @@
+// Only for the dedicated workspace branch build. No production routes or data.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "inkling-lexical-preview",
+  "main": "src/worker/server.ts",
+  "compatibility_date": "2026-04-11",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "secrets": { "required": ["BETTER_AUTH_SECRET"] },
+  "vars": { "SIGNUP_MODE": "allowlist", "ALLOWED_EMAILS": "preview@example.com" },
+  "assets": { "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "inkling-lexical-preview",
+      "database_id": "00928a45-1fe9-496c-adc9-57cb537c1b00",
+      "migrations_dir": "src/worker/db/migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "ATTACHMENTS", "bucket_name": "inkling-lexical-preview" }]
+}

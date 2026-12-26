@@ -6,6 +6,7 @@ import {
   useLocation,
 } from "@tanstack/react-router";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Library, NoteList, NoteBar, inCollection, type Collection } from "../components/Workspace";
 import { Sidebar } from "../components/Sidebar";
 import { FocusOverlay } from "../components/FocusOverlay";
 import type { PaletteAction } from "../components/CommandPalette";
@@ -86,10 +87,19 @@ function AppLayout() {
   const pathname = useLocation({ select: (location) => location.pathname });
   const isStart = pathname === "/start" || pathname === "/start/";
   const ui = useUI();
-  const { notes, loading: notesLoading, create, remove, restore, pin, move } = useNotes();
+  const {
+    notes,
+    loading: notesLoading,
+    error: notesError,
+    create,
+    remove,
+    restore,
+    pin,
+    move,
+  } = useNotes();
   const { folders: folderMetadata, setIcon: setFolderIcon } = useFolderMetadata();
   const user = useUser();
-  const { settings } = useSettings();
+  const { settings, update } = useSettings();
   const theme = useTheme(settings.theme);
   const { openDailyNote } = useDailyNote();
   const { openScratchNote } = useScratchNote();
@@ -147,6 +157,14 @@ function AppLayout() {
     return () => globalThis.clearTimeout(id);
   }, [activeNoteId, settings.defaultMode, isStart]);
 
+  const [collection, setCollection] = useState<Collection>({ kind: "all" });
+  const [listWidth, setListWidth] = useState(304);
+  const [grid, setGrid] = useState(false);
+  // Returning via Back should always restore the list, even after opening a grid card.
+  useEffect(() => {
+    if (activeNoteId) setGrid(false);
+  }, [activeNoteId]);
+  const workspace = !!activeNoteId || (pathname === "/" && !grid);
   const hasEditorStatusline = activeNoteId !== null && !ui.focusMode;
 
   const activeNote = useMemo(
@@ -224,6 +242,8 @@ function AppLayout() {
 
   const handleCreateNote = async () => {
     const note = await create();
+    if (workspace && collection.kind === "folder") await move(note.id, collection.value);
+    else setCollection({ kind: "all" });
     navigate({ to: "/notes/$id", params: { id: note.id } });
     closeSidebarOnNonDesktop();
   };
@@ -313,6 +333,20 @@ function AppLayout() {
     closeSidebarOnNonDesktop();
   };
 
+  const choose = (next: Collection) => {
+    setGrid(false);
+    setCollection(next);
+    const first = notes.find((n) => inCollection(n, next));
+    if (getDefaultSidebarOpen() && first) selectNote(first.id);
+    else goHome();
+  };
+  const noteActions = (n: (typeof notes)[number]) => [
+    { label: n.pinned ? "Unpin" : "Pin", onSelect: () => pin(n.id, !n.pinned) },
+    { label: "Move to folder", onSelect: () => openMoveToFolder(n.id) },
+    { label: "View versions", onSelect: () => openVersionHistory(n.id) },
+    { label: "Duplicate", onSelect: () => handleDuplicateNote(n.id) },
+    { label: "Move to trash", onSelect: () => handleDeleteNote(n.id), destructive: true },
+  ];
   const goTrash = () => {
     navigate({ to: "/trash" });
     closeSidebarOnNonDesktop();
@@ -474,7 +508,10 @@ function AppLayout() {
       label: "Focus mode",
       icon: <Maximize size={15} />,
       category: "action",
-      onSelect: () => ui.setFocusMode(true),
+      onSelect: () => {
+        if (activeNoteId) ui.setFocusMode(true);
+        else if (notes.length) selectNote(notes[0].id);
+      },
     },
     {
       id: "toggle-sidebar",
@@ -500,7 +537,14 @@ function AppLayout() {
   ];
 
   return (
-    <div className="flex h-full min-w-0 overflow-hidden">
+    <div
+      className="flex h-full min-w-0 overflow-hidden"
+      style={
+        {
+          "--list-width": workspace && !ui.focusMode ? `min(${listWidth}px, 28vw)` : "0px",
+        } as React.CSSProperties
+      }
+    >
       {!isStart && (
         <>
           {ui.sidebarOpen && !ui.focusMode && (
@@ -515,6 +559,27 @@ function AppLayout() {
             className={`flex h-full transition-opacity duration-200 ${ui.focusMode ? "opacity-0 pointer-events-none w-0 overflow-hidden" : "opacity-100"}`}
           >
             <Sidebar
+              navigation={
+                workspace ? (
+                  <Library
+                    collection={collection}
+                    notes={notes}
+                    choose={choose}
+                    folders={allFolders}
+                    tags={allTags}
+                    metadata={folderMetadataByPath}
+                    customize={setIconFolderPath}
+                    remove={handleDeleteFolder}
+                    grid={() => {
+                      setGrid(true);
+                      goHome();
+                    }}
+                    daily={goDailyNotes}
+                    scratch={handleOpenScratchNote}
+                    trash={goTrash}
+                  />
+                ) : undefined
+              }
               notes={notes}
               loading={notesLoading}
               activeNoteId={activeNoteId}
@@ -523,7 +588,7 @@ function AppLayout() {
               onCreateNote={handleCreateNote}
               onDeleteNote={handleDeleteNote}
               onCollapse={() => ui.setSidebarOpen(false)}
-              onHome={goHome}
+              onHome={() => choose({ kind: "all" })}
               onOpenDailyDate={handleOpenDailyDate}
               onOpenDailyNotes={goDailyNotes}
               onOpenScratchNote={handleOpenScratchNote}
@@ -543,7 +608,7 @@ function AppLayout() {
               saveStatus={ui.saveStatus}
               allTags={allTags}
               selectedTag={null}
-              onSelectTag={() => {}}
+              onSelectTag={(tag) => choose(tag ? { kind: "tag", value: tag } : { kind: "all" })}
               folderMetadata={folderMetadataByPath}
               onCustomizeFolder={setIconFolderPath}
               onDeleteFolder={handleDeleteFolder}
@@ -557,27 +622,70 @@ function AppLayout() {
           </div>
         </>
       )}
-      <main
-        className={`relative flex min-w-0 flex-1 justify-center overflow-y-auto bg-surface ${hasEditorStatusline ? "mb-[calc(3rem+env(safe-area-inset-bottom))]" : ""}`}
+      {workspace && (
+        <NoteList
+          key={JSON.stringify(collection)}
+          notes={notes}
+          collection={collection}
+          active={activeNoteId}
+          select={selectNote}
+          create={handleCreateNote}
+          actions={noteActions}
+          width={listWidth}
+          resize={(v) => setListWidth(Math.min(380, Math.max(240, Math.round(v))))}
+          loading={notesLoading}
+          error={!!notesError}
+        />
+      )}
+      <div
+        className={`min-w-0 flex-1 flex-col ${workspace && !activeNoteId && !ui.focusMode ? "hidden lg:flex" : "flex"}`}
       >
-        <div
-          className={`transition-opacity duration-200 ${ui.focusMode ? "opacity-0 pointer-events-none" : "opacity-100"}`}
+        {activeNote && !ui.focusMode && (
+          <NoteBar
+            note={activeNote}
+            back={() => {
+              setGrid(false);
+              goHome();
+            }}
+            actions={noteActions(activeNote)}
+            dark={theme === "dark"}
+            toggle={() => update({ theme: theme === "dark" ? "light" : "dark" })}
+          />
+        )}
+        <main
+          className={`relative flex min-w-0 flex-1 justify-center overflow-y-auto bg-surface ${hasEditorStatusline ? "mb-[calc(3rem+env(safe-area-inset-bottom))]" : ""}`}
         >
-          {!isStart && !ui.sidebarOpen && (
-            <button
-              onClick={() => ui.setSidebarOpen(true)}
-              title="Open sidebar"
-              className="fixed top-3 left-3 z-10 flex size-9 items-center justify-center rounded-md bg-surface-secondary/80 text-text-muted shadow-sm ring-1 ring-border backdrop-blur-sm transition-colors hover:bg-surface-hover hover:text-text-secondary lg:size-8 lg:bg-transparent lg:shadow-none lg:ring-0"
-            >
-              <PanelLeftOpen size={16} />
-            </button>
+          <div
+            className={`transition-opacity duration-200 ${ui.focusMode ? "opacity-0 pointer-events-none" : "opacity-100"}`}
+          >
+            {!isStart && !workspace && !ui.sidebarOpen && (
+              <button
+                onClick={() => ui.setSidebarOpen(true)}
+                title="Open sidebar"
+                className="fixed top-3 left-3 z-10 flex size-9 items-center justify-center rounded-md bg-surface-secondary/80 text-text-muted shadow-sm ring-1 ring-border backdrop-blur-sm transition-colors hover:bg-surface-hover hover:text-text-secondary lg:size-8 lg:bg-transparent lg:shadow-none lg:ring-0"
+              >
+                <PanelLeftOpen size={16} />
+              </button>
+            )}
+          </div>
+
+          {!isStart && ui.focusMode && <FocusOverlay onExit={() => ui.setFocusMode(false)} />}
+
+          {workspace && !activeNoteId && notes.length > 0 ? (
+            <div className="m-auto flex flex-col items-center gap-4 text-text-secondary">
+              <p>Select a note to start writing</p>
+              <button
+                className="rounded-lg bg-surface-secondary px-4 py-2 text-sm hover:bg-surface-hover"
+                onClick={handleCreateNote}
+              >
+                New note
+              </button>
+            </div>
+          ) : (
+            <Outlet />
           )}
-        </div>
-
-        {!isStart && ui.focusMode && <FocusOverlay onExit={() => ui.setFocusMode(false)} />}
-
-        <Outlet />
-      </main>
+        </main>
+      </div>
 
       {ui.paletteOpen && (
         <Suspense fallback={null}>

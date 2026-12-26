@@ -15,7 +15,7 @@ import {
   ChevronUp,
   Paintbrush,
 } from "lucide-react";
-import { InklingMark } from "./Brand";
+import { InklingWordmark } from "./Brand";
 import { cx } from "../lib/cx";
 import { renderFolderIcon } from "../lib/folder-icons";
 import { addDays, dailyLabel, dailyTitle, findDailyNote } from "../lib/daily-notes";
@@ -54,7 +54,7 @@ type AccountMenuItem = {
   destructive?: boolean;
 };
 
-function SidebarContextMenu({
+export function SidebarContextMenu({
   trigger,
   items,
 }: {
@@ -202,6 +202,7 @@ function buildFolderTree(
 }
 
 interface SidebarProps {
+  navigation?: ReactNode;
   notes: NoteMeta[];
   loading?: boolean;
   activeNoteId: string | null;
@@ -240,6 +241,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({
+  navigation,
   notes,
   loading = false,
   activeNoteId,
@@ -590,18 +592,19 @@ export function Sidebar({
         open ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:absolute lg:top-0 lg:bottom-0"
       }`}
       data-open={open}
+      inert={!open}
       data-resizing={resizing}
       style={sidebarStyle}
     >
       <div className="flex items-center justify-between border-b border-border px-3 py-2">
         <button
           type="button"
-          className="flex size-8 items-center justify-center rounded-md text-text transition-colors hover:bg-surface-hover dark:hover:bg-white/10"
+          className="flex h-9 items-center justify-center rounded-md text-text transition-colors hover:bg-surface-hover dark:hover:bg-white/10"
           onClick={onHome}
           title="Home"
           aria-label="Home"
         >
-          <InklingMark size={18} />
+          <InklingWordmark size={22} />
         </button>
         <div className="flex items-center gap-0.5 rounded-md bg-surface p-0.5">
           <button
@@ -625,49 +628,52 @@ export function Sidebar({
         </div>
       </div>
 
-      {/* Tag filters */}
-      {allTags.length > 0 && (
-        <div className="flex flex-wrap gap-1 px-3 py-2 border-b border-border">
-          {allTags.map((tag) => (
-            <button
-              key={tag}
-              onClick={() => onSelectTag(selectedTag === tag ? null : tag)}
-              className={`rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                selectedTag === tag
-                  ? "bg-accent text-accent-foreground"
-                  : "bg-surface-tertiary text-text-secondary hover:text-text"
-              }`}
-            >
-              #{tag}
-            </button>
-          ))}
-        </div>
+      {navigation ?? (
+        <>
+          {/* Tag filters */}
+          {allTags.length > 0 && (
+            <div className="flex flex-wrap gap-1 px-3 py-2 border-b border-border">
+              {allTags.map((tag) => (
+                <button
+                  key={tag}
+                  onClick={() => onSelectTag(selectedTag === tag ? null : tag)}
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                    selectedTag === tag
+                      ? "bg-accent text-accent-foreground"
+                      : "bg-surface-tertiary text-text-secondary hover:text-text"
+                  }`}
+                >
+                  #{tag}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Note list with folders */}
+          <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-1.5 py-1">
+            {/* Pinned notes at top */}
+            {hasPinned && (
+              <>
+                {pinnedNotes.map((note) => renderNoteItem(note))}
+                <div className="mx-2 my-1 h-px bg-border" />
+              </>
+            )}
+
+            {renderDailySection()}
+            {renderScratchSection()}
+
+            {/* Folders */}
+            {loading ? renderLoadingRows() : tree.map((folder) => renderFolder(folder))}
+
+            {/* Unfiled notes */}
+            {!loading && unpinnedUnfiledNotes.map((note) => renderNoteItem(note))}
+
+            {!loading && notes.length === 0 && (
+              <div className="px-2 py-8 text-center text-xs text-text-muted">No notes yet</div>
+            )}
+          </div>
+        </>
       )}
-
-      {/* Note list with folders */}
-      <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-1.5 py-1">
-        {/* Pinned notes at top */}
-        {hasPinned && (
-          <>
-            {pinnedNotes.map((note) => renderNoteItem(note))}
-            <div className="mx-2 my-1 h-px bg-border" />
-          </>
-        )}
-
-        {renderDailySection()}
-        {renderScratchSection()}
-
-        {/* Folders */}
-        {loading ? renderLoadingRows() : tree.map((folder) => renderFolder(folder))}
-
-        {/* Unfiled notes */}
-        {!loading && unpinnedUnfiledNotes.map((note) => renderNoteItem(note))}
-
-        {!loading && notes.length === 0 && (
-          <div className="px-2 py-8 text-center text-xs text-text-muted">No notes yet</div>
-        )}
-      </div>
-
       <div className="flex h-12 items-center border-t border-border bg-surface-secondary px-2.5 py-1">
         <AccountMenu
           accountLabel={accountLabel}

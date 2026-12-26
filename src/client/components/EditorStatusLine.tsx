@@ -81,7 +81,7 @@ export function EditorStatusLine({
 
   return (
     <div
-      className={`pointer-events-none fixed inset-y-0 right-0 left-0 z-10 flex justify-center transition-[left,opacity] duration-200 ease-out lg:left-[var(--status-main-left)] ${focusMode ? "opacity-0" : "opacity-100"}`}
+      className={`pointer-events-none fixed inset-y-0 right-0 left-0 z-10 flex justify-center transition-[left,opacity] duration-200 ease-out lg:left-[calc(var(--status-main-left)+var(--list-width,0px))] ${focusMode ? "opacity-0" : "opacity-100"}`}
       style={overlayStyle}
       aria-label="Editor statusline"
     >
