@@ -26,6 +26,7 @@ function render(ui: React.ReactElement) {
 const baseProps = {
   content: "",
   onChange: vi.fn(),
+  onAppendAttachments: vi.fn(),
 };
 
 describe("Editor", () => {
@@ -80,7 +81,12 @@ describe("Editor", () => {
           <button onClick={() => setMode("markdown")}>Markdown</button>
           <button onClick={() => setMode("split")}>Split</button>
           <button onClick={() => setMode("richtext")}>Rich Text</button>
-          <Editor content={content} onChange={setContent} mode={mode} />
+          <Editor
+            content={content}
+            onChange={setContent}
+            onAppendAttachments={vi.fn()}
+            mode={mode}
+          />
         </>
       );
     }
@@ -125,10 +131,16 @@ describe("Editor", () => {
       created_at: "2026-01-01T00:00:00.000Z",
       url: "/api/attachments/att-1/content",
     });
-    const onChange = vi.fn();
+    const onAppendAttachments = vi.fn();
     const file = new File(["hello"], "brief.pdf", { type: "application/pdf" });
     const { container } = render(
-      <Editor content="Existing" onChange={onChange} mode="markdown" noteId="note-1" />,
+      <Editor
+        {...baseProps}
+        content="Existing"
+        onAppendAttachments={onAppendAttachments}
+        mode="markdown"
+        noteId="note-1"
+      />,
     );
     const editor = container.firstElementChild!;
 
@@ -137,8 +149,8 @@ describe("Editor", () => {
     expect(await screen.findByText("Uploading attachments")).toBeTruthy();
     expect(screen.getByText("brief.pdf")).toBeTruthy();
     await waitFor(() => {
-      expect(onChange).toHaveBeenCalledWith(
-        "Existing\n\n[brief.pdf](/api/attachments/att-1/content)\n",
+      expect(onAppendAttachments).toHaveBeenCalledWith(
+        "[brief.pdf](/api/attachments/att-1/content)",
       );
     });
   });
@@ -149,7 +161,7 @@ describe("Editor", () => {
     document.addEventListener("inkling:toast", toastListener as EventListener);
     const file = new File(["hello"], "brief.pdf", { type: "application/pdf" });
     const { container } = render(
-      <Editor content="Existing" onChange={vi.fn()} mode="markdown" noteId="note-1" />,
+      <Editor {...baseProps} content="Existing" mode="markdown" noteId="note-1" />,
     );
     const editor = container.firstElementChild!;
 

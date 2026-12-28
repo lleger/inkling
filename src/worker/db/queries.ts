@@ -2,7 +2,7 @@ import type { NoteOps } from "../../shared/payloads";
 import { and, eq, isNull, isNotNull, like, lt, or, sql, asc, desc, inArray } from "drizzle-orm";
 import { makeDb } from "./client";
 import { notes, noteOps, noteVersions, noteRefs, folderMetadata, attachments } from "./schema";
-import { applyMarkdownOp, type MarkdownOp } from "../../shared/markdown-ops";
+import { applyMarkdownOps, type MarkdownOp } from "../../shared/markdown-ops";
 import type {
   Note,
   NoteMeta,
@@ -309,7 +309,7 @@ export async function updateNote(
       taskDone: stats.taskDone,
       taskTotal: stats.taskTotal,
       tags: JSON.stringify(stats.tags),
-      revision: existing.revision + 1,
+      revision: sql`${notes.revision} + 1`,
       updatedAt: new Date(),
     })
     .where(and(eq(notes.id, noteId), eq(notes.userId, userId)));
@@ -360,7 +360,12 @@ export async function applyNoteOps(
       ),
     )
     .limit(1);
-  if (duplicate) return { ok: true, note: existing, applied: 0 };
+  if (duplicate) {
+    // The original request may have committed after the initial read.
+    const latest =
+      duplicate.revision > existing.revision ? await getNote(d1, userId, noteId) : existing;
+    return latest ? { ok: true, note: latest, applied: 0 } : { ok: false, reason: "not_found" };
+  }
 
   if (existing.revision !== input.baseRevision) {
     return {
@@ -371,29 +376,32 @@ export async function applyNoteOps(
     };
   }
 
-  let content = existing.content;
-  const rows: (typeof noteOps.$inferInsert)[] = [];
-  for (let i = 0; i < input.ops.length; i++) {
-    const op = input.ops[i];
-    content = applyMarkdownOp(content, op);
-    rows.push({
-      id: crypto.randomUUID().replace(/-/g, ""),
+  const content = applyMarkdownOps(existing.content, input.ops);
+  // Both statements see the same revision inside D1's transaction. A lost
+  // compare-and-swap writes neither, and any constraint error rolls back both.
+  const append = d1
+    .prepare(
+      `INSERT INTO note_ops (id,note_id,user_id,revision,client_id,client_seq,op_json)
+     SELECT lower(hex(randomblob(16))),n.id,n.user_id,n.revision + op.key + 1,?,? + op.key,op.value
+     FROM notes n, json_each(?) op
+     WHERE n.id = ? AND n.user_id = ? AND n.revision = ? AND n.deleted_at IS NULL`,
+    )
+    .bind(
+      input.clientId,
+      input.clientSeq,
+      JSON.stringify(input.ops),
       noteId,
       userId,
-      revision: existing.revision + i + 1,
-      clientId: input.clientId,
-      clientSeq: input.clientSeq + i,
-      opJson: JSON.stringify(op),
-    });
-  }
+      input.baseRevision,
+    );
 
   const stats = computeStats(content);
   const nextRevision = existing.revision + input.ops.length;
-  const updateResult = await d1
+  const update = d1
     .prepare(
       `UPDATE notes
        SET title = ?, content = ?, preview = ?, word_count = ?, task_done = ?, task_total = ?, tags = ?, revision = ?, updated_at = ?
-       WHERE id = ? AND user_id = ? AND revision = ?`,
+       WHERE id = ? AND user_id = ? AND revision = ? AND deleted_at IS NULL`,
     )
     .bind(
       stats.title,
@@ -408,8 +416,8 @@ export async function applyNoteOps(
       noteId,
       userId,
       input.baseRevision,
-    )
-    .run();
+    );
+  const [, updateResult] = await d1.batch([append, update]);
 
   if (updateResult.meta.changes === 0) {
     const latest = await getNote(d1, userId, noteId);
@@ -421,8 +429,6 @@ export async function applyNoteOps(
       ops: await listMarkdownOpsAfter(d1, userId, noteId, input.baseRevision),
     };
   }
-
-  if (rows.length > 0) await db.insert(noteOps).values(rows);
 
   if (existing.content.trim().length > 0) {
     await createVersionSnapshot(d1, userId, noteId, existing);

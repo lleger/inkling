@@ -1,3 +1,4 @@
+import { notifyTabs } from "./tab-sync";
 import type {
   CreateNoteInput,
   NoteBodyInput,
@@ -33,6 +34,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   if (!res.ok) {
     throw new Error(`API error: ${res.status}`);
   }
+  if (options?.method && !path.endsWith("/upload-url")) notifyTabs(path);
   return res.json();
 }
 
@@ -100,6 +102,7 @@ export async function applyNoteOps(
     throw new NoteOpsConflictError(data.note, "ops" in data && data.ops ? data.ops : []);
   }
   if (!res.ok) throw new Error(`API error: ${res.status}`);
+  notifyTabs(`/api/notes/${id}/ops`);
   return data as { note: Note; applied: number };
 }
 
@@ -228,6 +231,7 @@ export async function uploadAttachment(noteId: string, file: File): Promise<Atta
   });
   if (!upload.ok) throw new Error(`Attachment upload failed: ${upload.status}`);
   const data = (await upload.json()) as { attachment: AttachmentMeta };
+  notifyTabs(`/api/attachments/notes/${noteId}`);
   return data.attachment;
 }
 

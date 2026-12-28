@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, beforeAll, vi } from "vitest";
 import { testRequest } from "./test-request";
+import { applyNoteOps, createNote as createStoredNote, getNote } from "./db/queries";
 import { createTestD1 } from "./db/test-d1";
 
 // In-memory D1-compatible database backed by better-sqlite3. Drizzle queries
@@ -25,7 +26,7 @@ const SCHEMA_SQL = `
     updated_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
   );
   CREATE TABLE IF NOT EXISTS note_ops (
-    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    id TEXT PRIMARY KEY NOT NULL,
     note_id TEXT NOT NULL,
     user_id TEXT NOT NULL,
     revision INTEGER NOT NULL,
@@ -386,6 +387,55 @@ describe("API", () => {
       expect(body.note.title).toBe("New Title");
       expect(body.note.task_total).toBe(2);
       expect(body.note.task_done).toBe(1);
+    });
+
+    it("rolls back the log if updating the document fails", async () => {
+      const note = await createStoredNote(db, "owner", undefined, "abc");
+      await db.exec(
+        "CREATE TRIGGER fail_save BEFORE UPDATE ON notes BEGIN SELECT RAISE(ABORT, 'failed update'); END",
+      );
+      try {
+        await expect(
+          applyNoteOps(db, "owner", note.id, {
+            clientId: "a",
+            clientSeq: 0,
+            baseRevision: 0,
+            ops: [{ start: 3, deleteCount: 0, insert: "d" }],
+          }),
+        ).rejects.toThrow("failed update");
+        expect(await db.prepare("SELECT * FROM note_ops").first()).toBeNull();
+        expect(await getNote(db, "owner", note.id)).toMatchObject({ revision: 0, content: "abc" });
+      } finally {
+        await db.exec("DROP TRIGGER fail_save");
+      }
+    });
+
+    it("logs only the winning batch when two tabs save the same revision", async () => {
+      const note = await createStoredNote(db, "owner");
+      const results = await Promise.all(
+        ["a", "b"].map((clientId) =>
+          applyNoteOps(db, "owner", note.id, {
+            clientId,
+            clientSeq: 0,
+            baseRevision: 0,
+            ops: [
+              { start: 0, deleteCount: 0, insert: clientId },
+              { start: 1, deleteCount: 0, insert: "!" },
+            ],
+          }),
+        ),
+      );
+      expect(results.filter((r) => r.ok)).toHaveLength(1);
+      const loser = results.find((r) => !r.ok);
+      expect(loser).toMatchObject({
+        reason: "conflict",
+        note: { revision: 2 },
+        ops: [
+          { revision: 1, client_seq: 0 },
+          { revision: 2, client_seq: 1 },
+        ],
+      });
+      expect(await db.prepare("SELECT count(*) FROM note_ops").first("count(*)")).toBe(2);
     });
 
     it("applies markdown operations and increments revisions", async () => {

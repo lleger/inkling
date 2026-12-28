@@ -36,12 +36,7 @@ export function createTestD1(): D1Database {
   return {
     prepare: (sql: string) => prep(sql),
     batch: async (statements: D1PreparedStatement[]) => {
-      const out: D1Result[] = [];
-      for (const s of statements) {
-        const r = await s.run();
-        out.push(r);
-      }
-      return out;
+      return sqlite.transaction(() => statements.map((s) => (s as TestStatement).runSync()))();
     },
     exec: async (sql: string) => {
       sqlite.exec(sql);
@@ -50,6 +45,8 @@ export function createTestD1(): D1Database {
     dump: async () => new ArrayBuffer(0),
   } as unknown as D1Database;
 }
+
+type TestStatement = D1PreparedStatement & { runSync(): D1Result };
 
 function makePrepared(sqlite: Sqlite, sql: string, bindings: unknown[]): D1PreparedStatement {
   return {
@@ -90,7 +87,10 @@ function makePrepared(sqlite: Sqlite, sql: string, bindings: unknown[]): D1Prepa
         return handleError(err);
       }
     },
-    async run(): Promise<D1Result> {
+    async run(this: TestStatement) {
+      return this.runSync();
+    },
+    runSync(): D1Result {
       try {
         const stmt = sqlite.prepare(sql);
         if (stmt.reader) {

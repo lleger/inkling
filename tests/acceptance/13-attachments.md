@@ -7,6 +7,14 @@
 - Both files should upload and markdown references should appear in the note
 - Wait for autosave, then refresh — the attachment references should still be present
 
+## Upload While Another Tab Edits
+- Open the same saved note in two tabs in the same browser profile, signed in as the same user
+- In the first tab start uploading a file with a slow network connection; keep the upload pending
+- In the other tab edit existing text and wait for the save to finish
+- While the upload is pending, verify that the first tab receives the peer's edit and still shows upload progress
+- Allow the upload to finish and wait for autosave — both tabs should contain the peer's edit and exactly one reference to the uploaded file
+- Reload both tabs and open the attachment — the edit and working attachment should still be present
+
 ## Rich Text Rendering
 - Switch to rich text mode
 - Image attachments should render inline in the note

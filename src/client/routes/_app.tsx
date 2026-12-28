@@ -1,3 +1,5 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { connectTabs } from "../lib/tab-sync";
 import {
   createFileRoute,
   Outlet,
@@ -89,6 +91,11 @@ function AppLayout() {
   const { notes, loading: notesLoading, create, remove, restore, pin, move } = useNotes();
   const { folders: folderMetadata, setIcon: setFolderIcon } = useFolderMetadata();
   const user = useUser();
+  const qc = useQueryClient();
+  const userId = user?.sub;
+  useEffect(() => {
+    if (userId) return connectTabs(qc, userId);
+  }, [qc, userId]);
   const { settings } = useSettings();
   const theme = useTheme(settings.theme);
   const { openDailyNote } = useDailyNote();
