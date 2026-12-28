@@ -323,6 +323,19 @@ function NoteEditor({ id }: { id: string }) {
     [updateStats, saveContent],
   );
 
+  const handleAppendAttachments = useCallback(
+    (markdown: string) => {
+      // Uploads may finish after a refetch, rebase, or mode change. Append to
+      // the live draft, never the snapshot from when the upload started.
+      const prefix = currentContentRef.current;
+      const separator =
+        !prefix || prefix.endsWith("\n\n") ? "" : prefix.endsWith("\n") ? "\n" : "\n\n";
+      handleContentChange(`${prefix}${separator}${markdown}\n`);
+      setEditorKey((key) => key + 1);
+    },
+    [handleContentChange],
+  );
+
   const flushSave = useCallback(() => {
     if (pendingContentRef.current === null) return;
     const c = pendingContentRef.current;
@@ -407,11 +420,12 @@ function NoteEditor({ id }: { id: string }) {
         </Suspense>
       )}
 
-      {/* Editor */}
+      {/* Reset the text editor without interrupting attachment uploads. */}
       <Editor
-        key={`${note.id}-${editorKey}`}
+        resetKey={editorKey}
         content={currentContentRef.current}
         onChange={handleContentChange}
+        onAppendAttachments={handleAppendAttachments}
         mode={editorMode}
         noteId={note.id}
         focusMode={ui.focusMode}

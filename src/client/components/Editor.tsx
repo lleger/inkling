@@ -23,6 +23,8 @@ type PendingUpload = {
 interface EditorProps {
   content: string;
   onChange: (content: string) => void;
+  onAppendAttachments: (markdown: string) => void;
+  resetKey?: number;
   mode: EditorMode;
   noteId?: string;
   focusMode?: boolean;
@@ -34,6 +36,8 @@ interface EditorProps {
 export function Editor({
   content,
   onChange,
+  onAppendAttachments,
+  resetKey = 0,
   mode,
   noteId = "",
   focusMode = false,
@@ -41,18 +45,12 @@ export function Editor({
   smartTypography = true,
   attachmentControl,
 }: EditorProps) {
-  const [editorRevision, setEditorRevision] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [draggingFiles, setDraggingFiles] = useState(false);
   const [pendingUploads, setPendingUploads] = useState<PendingUpload[]>([]);
   const qc = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const contentRef = useRef(content);
   const dragDepthRef = useRef(0);
-
-  useEffect(() => {
-    contentRef.current = content;
-  }, [content]);
 
   async function attachFiles(files: FileList | File[]) {
     const list = Array.from(files).filter((file) => file.size > 0);
@@ -101,12 +99,9 @@ export function Editor({
           }),
         )
         .join("\n\n");
-      const prefix = contentRef.current.trimEnd();
-      const next = `${prefix}${prefix ? "\n\n" : ""}${insertion}\n`;
-      contentRef.current = next;
-      onChange(next);
+      // Only the note route knows the current draft after a remote update or rebase.
+      onAppendAttachments(insertion);
       qc.invalidateQueries({ queryKey: queryKeys.attachments(noteId) });
-      setEditorRevision((value) => value + 1);
       if (failed === 0) window.setTimeout(() => setPendingUploads([]), 1200);
     } finally {
       setUploading(false);
@@ -207,15 +202,13 @@ export function Editor({
   };
   const lightweightEditorFallback = (label: string) => (
     <LightweightMarkdownEditor
-      content={contentRef.current}
+      key={resetKey}
+      content={content}
       loadingLabel={label}
-      onChange={(next) => {
-        contentRef.current = next;
-        onChange(next);
-      }}
+      onChange={onChange}
     />
   );
-  const previewFallback = <MarkdownPreviewFallback content={contentRef.current} />;
+  const previewFallback = <MarkdownPreviewFallback content={content} />;
 
   if (mode === "split") {
     return (
@@ -230,8 +223,8 @@ export function Editor({
           <div className="flex-1 min-w-0">
             <Suspense fallback={lightweightEditorFallback("Loading markdown editor...")}>
               <MarkdownEditor
-                key={`markdown-${editorRevision}`}
-                initialContent={contentRef.current}
+                key={`markdown-${resetKey}`}
+                initialContent={content}
                 onChange={onChange}
               />
             </Suspense>
@@ -239,7 +232,7 @@ export function Editor({
           <div className="h-px bg-border md:h-auto md:w-px shrink-0" />
           <div className="flex-1 min-w-0">
             <Suspense fallback={previewFallback}>
-              <RichTextPreview content={contentRef.current} />
+              <RichTextPreview content={content} />
             </Suspense>
           </div>
         </div>
@@ -259,8 +252,8 @@ export function Editor({
         {mode === "markdown" ? (
           <Suspense fallback={lightweightEditorFallback("Loading markdown editor...")}>
             <MarkdownEditor
-              key={`markdown-${editorRevision}`}
-              initialContent={contentRef.current}
+              key={`markdown-${resetKey}`}
+              initialContent={content}
               onChange={onChange}
             />
           </Suspense>
@@ -270,8 +263,8 @@ export function Editor({
               value={{ noteId, focusMode, attach: () => fileInputRef.current?.click() }}
             >
               <RichTextEditor
-                key={`rich-${editorRevision}`}
-                initialContent={contentRef.current}
+                key={`rich-${resetKey}`}
+                initialContent={content}
                 onChange={onChange}
                 copyMarkdownByDefault={copyMarkdownByDefault}
                 smartTypography={smartTypography}

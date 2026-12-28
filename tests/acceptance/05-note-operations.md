@@ -5,6 +5,24 @@
 - Wait ~2 seconds — the save indicator dot in the sidebar should pulse then disappear
 - Refresh the page — the typed text should still be there
 
+## Cross-Tab Remote Updates
+- Open the same saved note in two tabs in the same browser profile, signed in as the same user
+- Edit the note in the first tab and wait until it is saved
+- Without reloading or typing in the second tab, verify that the saved text appears there
+- Reload both tabs — both should show the same saved content
+
+## Concurrent Non-Overlapping Edits
+- Open a saved note with distinct first and last paragraphs in two tabs in the same browser profile
+- Make the save in one tab temporarily slow (for example, throttle the network); edit the first paragraph in one tab and the last paragraph in the other before the first save reaches the other tab
+- Allow both saves to finish — both tabs should eventually display both edits without a conflict warning
+- Reload both tabs — both edits should still be present exactly once
+
+## Concurrent Overlapping Edits
+- Open the same saved note in two tabs in the same browser profile
+- Temporarily delay the saves so you can replace the same word or paragraph with different text in both tabs before either sees the other's change
+- Allow both saves to finish — one edit should save, and the other tab should keep its unsaved draft and show a warning to copy the edits before refreshing
+- Copy the unsaved draft elsewhere, then reload both tabs — the saved edit should be present and should not have been silently overwritten
+
 ## Delete and Undo
 - Hover a note in the sidebar, click the X delete button
 - A toast should appear: "Note title" moved to Trash" with an Undo button
